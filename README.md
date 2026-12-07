@@ -4,11 +4,11 @@
 
 **Interactive Tactical Maps, Live-GPS & Smart Raid Planner for Escape from Tarkov (PvE & PvP)**
 
-[![Language](https://shields.io)](#)
-[![Game Mode](https://shields.io)](#)
-[![Platform](https://shields.io)](#)
-[![Python](https://shields.io)](#)
-[![License](https://shields.io)](LICENSE)
+[![Language](https://img.shields.io/badge/UI%20Language-EN%20%7C%20DE-red?style=flat-square)](#)
+[![Game Mode](https://img.shields.io/badge/Game%20Mode-PvE%20%7C%20PvP-darkred?style=flat-square)](#)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-blue?style=flat-square)](#)
+[![Python](https://img.shields.io/badge/Python-3.10%2B%20(Auto--Install)-yellow?style=flat-square)](#)
+[![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey?style=flat-square)](LICENSE)
 
 🌐 **Read this in:** **🇬🇧 English** | **[🇩🇪 Deutsch](README.de.md)**
 
@@ -79,8 +79,8 @@ TarkovNav is completely free and open to everyone. If this tool helps you surviv
 TarkovNav is powered by open community data and would not exist without these amazing projects:
 
 * **[tarkov.dev](https://tarkov.dev)** – Maps, coordinates, quests, items, traders, and Flea Market prices.
-* **[the-hideout/tarkov-dev-svg-maps](https://github.com)** – Multi-floor SVG map vectors.
-* **[Escape from Tarkov Wiki](https://fandom.com)** – Quest guides, Gunsmith attachment tables, and location reference images *(licensed under CC BY-SA 3.0)*.
+* **[the-hideout/tarkov-dev-svg-maps](https://github.com/the-hideout/tarkov-dev-svg-maps)** – Multi-floor SVG map vectors.
+* **[Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com)** – Quest guides, Gunsmith attachment tables, and location reference images *(licensed under CC BY-SA 3.0)*.
 
 Special thanks to all contributors and maintainers of these projects!
 
