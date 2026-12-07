@@ -80,7 +80,7 @@ TarkovNav is an active community project — **feedback, bug reports, incorrect 
 
 TarkovNav is completely free and open to everyone. If this tool helps you survive your raids and save time, feel free to leave a ⭐ **Star** on this repository — or support future updates with a small coffee *(optional)*:
 
-* ☕ **[Support TarkovNav on Ko-fi](https://ko-fi.com/exv1ru5)**
+* ☕ **[Support TarkovNav on Ko-fi](https://ko-fi.com/exv1ru5)** *(Any voluntary tips solely support the author's independent coding time and maintenance of the open-source code, not the sale or distribution of third-party game or wiki content.)*
 
 ---
 
@@ -92,7 +92,7 @@ TarkovNav is powered by open community data and would not exist without these am
 * **[the-hideout/tarkov-dev-svg-maps](https://github.com/the-hideout/tarkov-dev-svg-maps)** – Multi-floor SVG map vectors.
 * **[Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com)** – Quest guides, Gunsmith attachment tables, and location reference images *(licensed under CC BY-SA 3.0)*.
 
-Special thanks to all contributors and maintainers of these projects!
+*Note:* Wiki guides and reference images are fetched locally on the user's machine on first launch; no copyrighted wiki text or game media is bundled in this repository. *Escape from Tarkov* and all related game assets and trademarks are the property of **Battlestate Games** (unofficial fan project, not affiliated with Battlestate Games).
 
 ---
 

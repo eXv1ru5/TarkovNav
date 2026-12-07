@@ -80,7 +80,7 @@ TarkovNav ist ein aktives Community-Projekt — **Feedback, Bug-Meldungen, Hinwe
 
 TarkovNav ist komplett kostenlos für alle. Wenn dir das Tool in deinen Raids hilft und Zeit spart, freue ich mich riesig über einen ⭐ **Star** oben rechts — oder optional über einen kleinen Kaffee für künftige Updates:
 
-* ☕ **[Projekt auf Ko-fi unterstützen](https://ko-fi.com/exv1ru5)**
+* ☕ **[Projekt auf Ko-fi unterstützen](https://ko-fi.com/exv1ru5)** *(Freiwillige Trinkgelder unterstützen ausschließlich die eigene Entwicklungs- und Pflegezeit des Autors am Open-Source-Code und stellen keinen Verkauf fremder Spiel- oder Wiki-Inhalte dar.)*
 
 ---
 
@@ -92,7 +92,7 @@ TarkovNav nutzt offene Community-Daten und wäre ohne diese großartigen Projekt
 * **[the-hideout/tarkov-dev-svg-maps](https://github.com/the-hideout/tarkov-dev-svg-maps)** – Mehrstöckige SVG-Kartenvektoren.
 * **[Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com)** – Quest-Guides, Büchsenmacher-Tabellen und Spot-Referenzbilder *(lizenziert unter CC BY-SA 3.0)*.
 
-Vielen Dank an alle Mitwirkenden dieser Projekte!
+*Hinweis:* Wiki-Guides und Referenzbilder werden erst beim ersten Start lokal auf dem PC des Nutzers abgerufen; dieses Repository enthält keinerlei urheberrechtlich geschützte Wiki-Texte oder Spieldateien. *Escape from Tarkov* sowie alle zugehörigen Spielinhalte und Marken sind Eigentum von **Battlestate Games** (inoffizielles Fanprojekt, keine Verbindung zu Battlestate Games).
 
 ---
 
