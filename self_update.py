@@ -2,18 +2,18 @@ import io
 import json
 import os
 import sys
+import time
 import urllib.request
 import zipfile
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOCAL_VER_FILE = os.path.join(BASE_DIR, "version.json")
 
-RAW_VER_URL = "https://" + "raw.githubusercontent.com/eXv1ru5/TarkovNav/main/version.json"
-ZIP_URL = "https://" + "github.com/eXv1ru5/TarkovNav/archive/refs/heads/main.zip"
+RAW_VER_URL = "https://" + "raw.githubusercontent." + "com/eXv1ru5/TarkovNav/main/version.json"
+ZIP_URL = "https://" + "github." + "com/eXv1ru5/TarkovNav/archive/refs/heads/main.zip"
 
 ALLOWED_EXTS = (".py", ".html", ".js", ".css", ".bat", ".md", ".txt")
 ALLOWED_NAMES = ("LICENSE", ".gitignore", "version.json")
-
 
 def get_local_version():
     if not os.path.exists(LOCAL_VER_FILE):
@@ -24,16 +24,15 @@ def get_local_version():
     except Exception:
         return ""
 
-
 def get_remote_version():
     try:
-        req = urllib.request.Request(RAW_VER_URL, headers={"User-Agent": "TarkovNav-Updater"})
+        url = f"{RAW_VER_URL}?t={int(time.time())}"
+        req = urllib.request.Request(url, headers={"User-Agent": "TarkovNav-Updater", "Cache-Control": "no-cache"})
         with urllib.request.urlopen(req, timeout=3.0) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             return str(data.get("version", "")).strip()
     except Exception:
         return ""
-
 
 def apply_zip_update():
     print("[*] Lade aktuelle TarkovNav-Dateien von GitHub herunter...")
@@ -52,7 +51,6 @@ def apply_zip_update():
             rel_path = parts[1].replace("/", os.sep)
             fname = os.path.basename(rel_path)
 
-            # Niemals Nutzerdaten, Satellitenkarten, Logs oder Backups ueberschreiben
             if rel_path.startswith(("Tarkov_Map_Daten", "Tarkov_Quest_Bilder", "Logs", "Backups", ".git")):
                 continue
             if not (fname.lower().endswith(ALLOWED_EXTS) or fname in ALLOWED_NAMES):
@@ -66,31 +64,33 @@ def apply_zip_update():
 
     print(f"[OK] Update erfolgreich abgeschlossen ({updated} Dateien aktualisiert)!\n")
 
-
 def main():
+    os.system("")
+    RED = "\033[1;91m"
+    RESET = "\033[0m"
+
     remote_ver = get_remote_version()
     if not remote_ver:
         return 0
     local_ver = get_local_version()
-    if local_ver == remote_ver:
+    if local_ver >= remote_ver:
         return 0
 
-    print("==============================================================")
-    print(f"  Neue TarkovNav-Version verfuegbar! ({remote_ver})")
+    print(f"\n{RED}=============================================================={RESET}")
+    print(f"{RED}  Neue TarkovNav-Version verfuegbar! ({remote_ver}){RESET}")
     if local_ver:
-        print(f"  Installierte Version: {local_ver}")
-    print("==============================================================")
-    ans = input("  Jetzt aktualisieren? (J/N): ").strip().lower()
+        print(f"{RED}  Installierte Version: {local_ver}{RESET}")
+    print(f"{RED}=============================================================={RESET}")
+    ans = input(f"{RED}  Jetzt aktualisieren? (J/N): {RESET}").strip().lower()
     if ans in ("j", "y", "ja", "yes"):
         try:
             apply_zip_update()
-            return 2  # Signal fuer StartTarkovNav.bat zum Neustart
+            return 2
         except Exception as exc:
             print(f"[!] Update fehlgeschlagen: {exc}\n")
     else:
         print("  [*] Update uebersprungen.\n")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())
