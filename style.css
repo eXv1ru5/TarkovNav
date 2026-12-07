@@ -560,3 +560,22 @@ input[type="text"]:focus {
   border: 2px solid #38bdf8;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.9);
 }
+
+/* Saubere Pfeil-Abstaende auch bei kleinen Item-/Schluessel-Icons */
+#imageLightbox > div {
+  min-width: min(560px, 88vw);
+}
+
+#imageLightbox > div > div:has(#lightboxImg) {
+  min-width: min(540px, 86vw);
+  min-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#lightboxImg {
+  min-width: 150px;
+  min-height: 150px;
+  object-fit: contain;
+}

@@ -512,8 +512,8 @@ def enrich_no_map_and_images(master_data, session=None, mode="pve"):
             raw_fallback = t.get("name") or ""
             if raw_fallback.endswith(" name"):
                 raw_fallback = ""
-            name_en = (cached_n.get("en") or t_en.get(tid) or raw_fallback).strip()
-            name_de = (cached_n.get("de") or t_de.get(tid) or name_en).strip()
+            name_en = (cached_n.get("en") or t_en.get(f"{tid} name") or t_en.get(tid) or raw_fallback).strip()
+            name_de = (cached_n.get("de") or t_de.get(f"{tid} name") or t_de.get(tid) or name_en).strip()
             clean_en = re.sub(r"\s*\[PVE ZONE\]\s*$", "", name_en, flags=re.I).strip()
             if not name_en:
                 continue
@@ -521,8 +521,8 @@ def enrich_no_map_and_images(master_data, session=None, mode="pve"):
             wq = wiki_by_low.get(name_en.lower()) or wiki_by_low.get(clean_en.lower()) or {}
             tr_raw = t.get("trader")
             tr_id = tr_raw.get("id", "") if isinstance(tr_raw, dict) else (tr_raw or "")
-            tr_en = t_en.get(tr_id) or (tr_raw.get("name") if isinstance(tr_raw, dict) else tr_id) or "Quest"
-            tr_de = t_de.get(tr_id) or tr_en
+            tr_en = t_en.get(f"{tr_id} name") or t_en.get(tr_id) or (tr_raw.get("name") if isinstance(tr_raw, dict) else tr_id) or "Quest"
+            tr_de = t_de.get(f"{tr_id} name") or t_de.get(tr_id) or tr_en
 
             m_raw = t.get("map")
             m_norm = (m_raw.get("normalizedName") if isinstance(m_raw, dict) else str(m_raw or "")).strip().lower().replace(" ", "-")
