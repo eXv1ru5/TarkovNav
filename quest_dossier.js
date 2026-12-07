@@ -116,11 +116,12 @@ function openQuestDossierModal(q) {
     galleryHtml = `<div style="margin-top:18px;"><div style="font-size:0.78rem;text-transform:uppercase;letter-spacing:0.06em;color:#f472b6;font-weight:700;margin-bottom:10px;">${isDe ? "📸 Spot-Bilder nach Ort & Abschnitt" : "📸 Spot Images by Location & Section"}</div>` +
       wikiSections.map(sec => {
         const cards = sec.images.map(item => {
+          const capTxt = tField(item, "caption") || item.caption || "";
           const slideIdx = flatSlides.length;
-          flatSlides.push({ src: item.src, caption: item.caption ? `${sec.section}: ${item.caption}` : sec.section });
+          flatSlides.push({ src: item.src, caption: capTxt ? `${sec.section}: ${capTxt}` : sec.section });
           return `<div style="background:#0b0e14;border:1px solid #1e293b;border-radius:8px;overflow:hidden;display:flex;flex-direction:column;">
             <img data-dossier-img="${slideIdx}" src="${encodeURI(item.src)}" style="width:100%;height:145px;object-fit:cover;cursor:pointer;" />
-            ${item.caption ? `<div style="padding:7px 10px;font-size:0.78rem;color:#cbd5e1;line-height:1.35;">${item.caption}</div>` : ""}
+            ${capTxt ? `<div style="padding:7px 10px;font-size:0.78rem;color:#cbd5e1;line-height:1.35;">${capTxt}</div>` : ""}
           </div>`;
         }).join("");
         return `<div style="margin-bottom:14px;background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:12px 14px;">

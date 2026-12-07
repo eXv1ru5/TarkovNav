@@ -744,8 +744,10 @@ def auto_translate_missing_de(master_data):
             if _is_untranslated(d_de_clean, d_en_clean) and d_en_clean in cache:
                 o["description_de"] = prefix + cache[d_en_clean]
             g_en = (o.get("wikiGuide") or "").strip()
-            if g_en and g_en in cache:
-                o["wikiGuide_de"] = cache[g_en]
+            if g_en:
+                o["wikiGuide_en"] = g_en
+                if g_en in cache:
+                    o["wikiGuide_de"] = cache[g_en]
                 
 def main():
     from nav_logger import get_logger, log_system_header
@@ -844,6 +846,12 @@ def main():
         if choice != "3":
             fetch_gunsmith_shopping_lists(session, master_data)
             fetch_structured_wiki_galleries(session, master_data)
+        for m in master_data.values():
+            for o in m.get("questObjectives", []):
+                for sec in o.get("wikiSections", []):
+                    for img in sec.get("images", []):
+                        if img.get("caption") and not img.get("caption_en"):
+                            img["caption_en"] = img["caption"]
         auto_translate_missing_de(master_data)
         json.dump(master_data, open(gm_master_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
