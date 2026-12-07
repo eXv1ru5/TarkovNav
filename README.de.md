@@ -14,6 +14,8 @@
 
 </div>
 
+![TarkovNav Satellitenkarte, Live-GPS & Raid-Packliste](docs/satmap.png)
+
 ---
 
 ## ✨ Funktionen im Überblick
@@ -27,6 +29,14 @@
 | **🎒 Intelligente Raid-Packliste** | Sammelt automatisch alle benötigten Schlüssel (inkl. Schlüssel-Spawns & Flohmarkt-Preisen) sowie Quest-Items und Marker für deine aktiven Aufgaben. |
 | **📋 Quest-Dossier & Büchsenmacher** | Schritt-für-Schritt-Guides, Spot-Referenzbilder, Belohnungen und vollständige Einkaufslisten für alle Büchsenmacher-Quests (*Gunsmith*). |
 | **⚡ 1-Klick-Launcher** | Alles läuft über `StartTarkovNav.bat` — automatische Python-/Paket-Installation, zweisprachiger Updater und automatische Fortsetzung abgebrochener Downloads. |
+
+### 📸 Screenshots
+
+| | |
+| :---: | :---: |
+| **🗺️ Satellitenkarte & Raid-Packliste**<br>![Satellitenkarte](docs/satmap.png) | **🔑 Schlüssel-Spawns & Etagen-Ansicht**<br>![Schlüssel-Spawns](docs/keyspawns.png) |
+| **📋 Quest-Dossier & Spot-Referenzfotos**<br>![Quest-Dossier](docs/questdetails.png) | **🖼️ Strukturierte Spot-Bildergalerien**<br>![Spot-Galerie](docs/questdetails2.png) |
+| **🔧 Büchsenmacher-Einkaufsliste (Gunsmith)**<br>![Büchsenmacher-Einkaufsliste](docs/gunsmith.png) | **⚙️ Kartenqualität & Live-Sync-Einstellungen**<br>![Einstellungen](docs/settings.png) |
 
 ---
 

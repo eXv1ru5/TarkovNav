@@ -14,6 +14,8 @@
 
 </div>
 
+![TarkovNav Satellite Map, Live-GPS & Raid Packlist](docs/satmap.png)
+
 ---
 
 ## ✨ Key Features
@@ -27,6 +29,14 @@
 | **🎒 Smart Raid Packlist** | Automatically aggregates required keys (including key-spawn locations & Flea Market prices) plus quest items/markers for your active tasks. |
 | **📋 Quest Dossier & Gunsmith** | Full step-by-step guides, spot reference photos, rewards, and complete Gunsmith weapon attachment shopping tables. |
 | **⚡ 1-Click Launcher** | Everything runs through `StartTarkovNav.bat` — automatic Python/package setup, bilingual updater, and auto-resume for interrupted downloads. |
+
+### 📸 Screenshots
+
+| | |
+| :---: | :---: |
+| **🗺️ Satellite Map & Raid Packlist**<br>![Satellite Map](docs/satmap.png) | **🔑 Key Spawns & Multi-Floor View**<br>![Key Spawns](docs/keyspawns.png) |
+| **📋 Quest Dossier & Spot Photos**<br>![Quest Dossier](docs/questdetails.png) | **🖼️ Structured Multi-Spot Galleries**<br>![Quest Gallery](docs/questdetails2.png) |
+| **🔧 Gunsmith Attachment Shopping List**<br>![Gunsmith Shopping List](docs/gunsmith.png) | **⚙️ Map Quality & Live-Sync Settings**<br>![Settings](docs/settings.png) |
 
 ---
 
