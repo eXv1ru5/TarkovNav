@@ -70,6 +70,13 @@ exit /b 0
 
 :CHECK_DEPS
 echo [1/4] Python found: %PY_CMD%
+if exist "self_update.py" (
+    %PY_CMD% self_update.py
+    if errorlevel 2 (
+        call "%~f0"
+        exit /b 0
+    )
+)
 echo [2/4] Checking required Python packages...
 %PY_CMD% -c "import bs4, curl_cffi" >nul 2>&1
 if errorlevel 1 (

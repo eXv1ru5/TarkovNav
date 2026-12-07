@@ -1,0 +1,96 @@
+import io
+import json
+import os
+import sys
+import urllib.request
+import zipfile
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+LOCAL_VER_FILE = os.path.join(BASE_DIR, "version.json")
+
+RAW_VER_URL = "https://" + "raw.githubusercontent.com/eXv1ru5/TarkovNav/main/version.json"
+ZIP_URL = "https://" + "github.com/eXv1ru5/TarkovNav/archive/refs/heads/main.zip"
+
+ALLOWED_EXTS = (".py", ".html", ".js", ".css", ".bat", ".md", ".txt")
+ALLOWED_NAMES = ("LICENSE", ".gitignore", "version.json")
+
+
+def get_local_version():
+    if not os.path.exists(LOCAL_VER_FILE):
+        return ""
+    try:
+        data = json.load(open(LOCAL_VER_FILE, encoding="utf-8"))
+        return str(data.get("version", "")).strip()
+    except Exception:
+        return ""
+
+
+def get_remote_version():
+    try:
+        req = urllib.request.Request(RAW_VER_URL, headers={"User-Agent": "TarkovNav-Updater"})
+        with urllib.request.urlopen(req, timeout=3.0) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return str(data.get("version", "")).strip()
+    except Exception:
+        return ""
+
+
+def apply_zip_update():
+    print("[*] Lade aktuelle TarkovNav-Dateien von GitHub herunter...")
+    req = urllib.request.Request(ZIP_URL, headers={"User-Agent": "TarkovNav-Updater"})
+    with urllib.request.urlopen(req, timeout=20.0) as resp:
+        raw_bytes = resp.read()
+
+    updated = 0
+    with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+        for member in zf.infolist():
+            if member.is_dir():
+                continue
+            parts = member.filename.split("/", 1)
+            if len(parts) < 2 or not parts[1]:
+                continue
+            rel_path = parts[1].replace("/", os.sep)
+            fname = os.path.basename(rel_path)
+
+            # Niemals Nutzerdaten, Satellitenkarten, Logs oder Backups ueberschreiben
+            if rel_path.startswith(("Tarkov_Map_Daten", "Tarkov_Quest_Bilder", "Logs", "Backups", ".git")):
+                continue
+            if not (fname.lower().endswith(ALLOWED_EXTS) or fname in ALLOWED_NAMES):
+                continue
+
+            dst = os.path.join(BASE_DIR, rel_path)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(dst, "wb") as f:
+                f.write(zf.read(member))
+            updated += 1
+
+    print(f"[OK] Update erfolgreich abgeschlossen ({updated} Dateien aktualisiert)!\n")
+
+
+def main():
+    remote_ver = get_remote_version()
+    if not remote_ver:
+        return 0
+    local_ver = get_local_version()
+    if local_ver == remote_ver:
+        return 0
+
+    print("==============================================================")
+    print(f"  Neue TarkovNav-Version verfuegbar! ({remote_ver})")
+    if local_ver:
+        print(f"  Installierte Version: {local_ver}")
+    print("==============================================================")
+    ans = input("  Jetzt aktualisieren? (J/N): ").strip().lower()
+    if ans in ("j", "y", "ja", "yes"):
+        try:
+            apply_zip_update()
+            return 2  # Signal fuer StartTarkovNav.bat zum Neustart
+        except Exception as exc:
+            print(f"[!] Update fehlgeschlagen: {exc}\n")
+    else:
+        print("  [*] Update uebersprungen.\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
