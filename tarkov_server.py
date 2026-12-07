@@ -1,0 +1,509 @@
+import os
+import re
+import glob
+import json
+import math
+import string
+import winreg
+from datetime import datetime
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from nav_logger import get_logger, log_system_header
+log = get_logger("server")
+log_system_header(log)
+
+PORT = 8000
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_FILE = os.path.join(BASE_DIR, "Tarkov_Map_Daten", "tarkov_master_maps_pve.json")
+CONFIG_FILE = os.path.join(BASE_DIR, ".live_sync_config.json")
+BACKUP_DIR = os.path.join(BASE_DIR, "Backups")
+LOGS_OUT_DIR = os.path.join(BASE_DIR, "Logs")
+LIVE_LOG_FILE = os.path.join(LOGS_OUT_DIR, "tarkovnav_live.log")
+_LAST_LOGGED_STATE = {}
+
+def write_live_log(msg):
+    os.makedirs(LOGS_OUT_DIR, exist_ok=True)
+    line = f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {msg}"
+    print(line)
+    try:
+        with open(LIVE_LOG_FILE, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+        log.info(msg)
+    except Exception:
+        pass
+
+MAP_CODE_TO_KEY = {
+    "factory4_day": "factory",
+    "factory4_night": "factory",
+    "factory": "factory",
+    "bigmap": "customs",
+    "woods": "woods",
+    "shoreline": "shoreline",
+    "interchange": "interchange",
+    "rezervbase": "reserve",
+    "rezerv_base": "reserve",
+    "lighthouse": "lighthouse",
+    "tarkovstreets": "streets-of-tarkov",
+    "streets": "streets-of-tarkov",
+    "sandbox": "ground-zero",
+    "sandbox_high": "ground-zero",
+    "groundzero": "ground-zero",
+    "laboratory": "the-lab",
+    "labyrinth": "the-labyrinth",
+    "terminal": "terminal",
+    "icebreaker": "icebreaker"
+}
+
+def load_sync_config():
+    if os.path.exists(CONFIG_FILE):
+        try:
+            return json.load(open(CONFIG_FILE, encoding="utf-8"))
+        except Exception:
+            pass
+    return {}
+
+def save_sync_config(cfg):
+    with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, ensure_ascii=False, indent=2)
+def detect_eft_screenshots_dir():
+    cfg = load_sync_config()
+    custom = (cfg.get("screenshotsDir") or "").strip()
+    if custom and os.path.isdir(custom):
+        return custom
+    cands = []
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders") as k:
+            docs, _ = winreg.QueryValueEx(k, "Personal")
+            if docs:
+                cands.append(os.path.join(docs, "Escape from Tarkov", "Screenshots"))
+    except Exception:
+        pass
+    up = os.path.expanduser("~")
+    cands.extend([
+        os.path.join(up, "Documents", "Escape from Tarkov", "Screenshots"),
+        os.path.join(up, "OneDrive", "Documents", "Escape from Tarkov", "Screenshots"),
+        os.path.join(up, "OneDrive", "Dokumente", "Escape from Tarkov", "Screenshots"),
+    ])
+    for c in cands:
+        if os.path.isdir(c):
+            return c
+    return ""
+
+def detect_eft_logs_dir():
+    cfg = load_sync_config()
+    custom = (cfg.get("logsDir") or "").strip()
+    if custom and os.path.isdir(custom):
+        return custom, True
+
+    reg_paths = [
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\EscapeFromTarkov"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\EscapeFromTarkov"),
+        (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\EscapeFromTarkov"),
+    ]
+    for hive, subkey in reg_paths:
+        try:
+            with winreg.OpenKey(hive, subkey) as k:
+                inst, _ = winreg.QueryValueEx(k, "InstallLocation")
+                if inst:
+                    cand = os.path.join(inst, "Logs")
+                    if os.path.isdir(cand):
+                        return cand, False
+        except Exception:
+            pass
+
+    for drive in string.ascii_uppercase:
+        root = f"{drive}:\\"
+        if not os.path.isdir(root):
+            continue
+        for rel in (
+            r"Battlestate Games\Escape from Tarkov\Logs",
+            r"Battlestate Games\EFT\Logs",
+            r"Games\Escape from Tarkov\Logs",
+            r"Games\Battlestate Games\Escape from Tarkov\Logs",
+            r"Escape from Tarkov\Logs",
+            r"EFT\Logs"
+        ):
+            cand = os.path.join(root, rel)
+            if os.path.isdir(cand):
+                return cand, False
+    return "", False
+_GPS_CALIBRATION = {}
+
+def _fit_affine_2d(pts):
+    if len(pts) < 3:
+        return None
+    s_xx = sum(p[0]*p[0] for p in pts)
+    s_xz = sum(p[0]*p[1] for p in pts)
+    s_x  = sum(p[0] for p in pts)
+    s_zz = sum(p[1]*p[1] for p in pts)
+    s_z  = sum(p[1] for p in pts)
+    n    = float(len(pts))
+    M = [[s_xx, s_xz, s_x], [s_xz, s_zz, s_z], [s_x, s_z, n]]
+    def solve(rhs):
+        A = [row[:] + [rhs[i]] for i, row in enumerate(M)]
+        for col in range(3):
+            piv = max(range(col, 3), key=lambda r: abs(A[r][col]))
+            A[col], A[piv] = A[piv], A[col]
+            if abs(A[col][col]) < 1e-9:
+                return None
+            for r in range(col + 1, 3):
+                f = A[r][col] / A[col][col]
+                for c in range(col, 4):
+                    A[r][c] -= f * A[col][c]
+        x = [0.0, 0.0, 0.0]
+        for i in range(2, -1, -1):
+            x[i] = (A[i][3] - sum(A[i][j]*x[j] for j in range(i + 1, 3))) / A[i][i]
+        return x
+    cx = solve([sum(p[0]*p[2] for p in pts), sum(p[1]*p[2] for p in pts), sum(p[2] for p in pts)])
+    cy = solve([sum(p[0]*p[3] for p in pts), sum(p[1]*p[3] for p in pts), sum(p[3] for p in pts)])
+    return (cx, cy) if (cx and cy) else None
+
+def init_gps_calibration():
+    if not os.path.exists(DATA_FILE):
+        return
+    try:
+        maps = json.load(open(DATA_FILE, encoding="utf-8"))
+        for mkey, mobj in maps.items():
+            if mkey in ("no-map", "terminal", "icebreaker") or not isinstance(mobj, dict):
+                continue
+            pts_abs, pts_sat, floor_ys = [], [], {}
+            for b in mobj.get("bosses") or []:
+                locs = b.get("spawnLocations") or []
+                res_locs = b.get("resolvedLocations") or []
+                by_key = {(rl.get("spawnKey") or rl.get("name") or "").lower(): rl for rl in res_locs}
+                for sl in locs:
+                    sk = (sl.get("spawnKey") or sl.get("name") or "").lower()
+                    rl = by_key.get(sk)
+                    pos_list = sl.get("positions") or []
+                    if not rl or not pos_list:
+                        continue
+                    avg_x = sum(p.get("x", 0) for p in pos_list) / len(pos_list)
+                    avg_y = sum(p.get("y", 0) for p in pos_list) / len(pos_list)
+                    avg_z = sum(p.get("z", 0) for p in pos_list) / len(pos_list)
+                    if rl.get("px") is not None and rl.get("py") is not None:
+                        pts_abs.append((avg_x, avg_z, float(rl["px"]), float(rl["py"])))
+                    if rl.get("sat_px") is not None and rl.get("sat_py") is not None:
+                        pts_sat.append((avg_x, avg_z, float(rl["sat_px"]), float(rl["sat_py"])))
+                    fl = rl.get("floor") or ""
+                    if fl:
+                        floor_ys.setdefault(fl, []).append(avg_y)
+            aff_abs = _fit_affine_2d(pts_abs)
+            aff_sat = _fit_affine_2d(pts_sat)
+            floor_avg = {fl: sum(ys)/len(ys) for fl, ys in floor_ys.items() if ys}
+            if aff_abs or aff_sat:
+                _GPS_CALIBRATION[mkey] = {"abs": aff_abs, "sat": aff_sat, "floors": floor_avg}
+    except Exception as e:
+        write_live_log(f"GPS-Kalibrierung Warnung: {e}")
+
+SCREENSHOT_GPS_RE = re.compile(
+    r'_(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)_'
+    r'(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)_'
+)
+
+def scan_latest_screenshot(map_key, delete_after=False):
+    sdir = detect_eft_screenshots_dir()
+    if not sdir:
+        return None
+    files = sorted(glob.glob(os.path.join(sdir, "*.png")), key=os.path.getmtime)
+    if not files:
+        return None
+    latest = files[-1]
+    bname = os.path.basename(latest)
+    m = SCREENSHOT_GPS_RE.search(bname)
+    if not m:
+        return None
+    x, y, z = float(m.group(1)), float(m.group(2)), float(m.group(3))
+    qx, qy, qz, qw = float(m.group(4)), float(m.group(5)), float(m.group(6)), float(m.group(7))
+    fx = 2.0 * (qx * qz + qw * qy)
+    fz = 1.0 - 2.0 * (qx * qx + qy * qy)
+
+    cal = _GPS_CALIBRATION.get(map_key)
+    if not cal:
+        return None
+
+    def project(aff):
+        if not aff:
+            return None, None, None
+        cx, cy = aff
+        px = cx[0]*x + cx[1]*z + cx[2]
+        py = cy[0]*x + cy[1]*z + cy[2]
+        dpx = cx[0]*fx + cx[1]*fz
+        dpy = cy[0]*fx + cy[1]*fz
+        ang = math.degrees(math.atan2(dpy, dpx)) + 90.0
+        return round(px, 2), round(py, 2), round(ang, 1)
+
+    px, py, ang_abs = project(cal.get("abs"))
+    sat_px, sat_py, ang_sat = project(cal.get("sat"))
+    best_floor = None
+    if cal.get("floors"):
+        best_floor = min(cal["floors"].items(), key=lambda kv: abs(kv[1] - y))[0]
+
+    ts_val = os.path.getmtime(latest)
+    if delete_after:
+        try:
+            os.remove(latest)
+        except Exception:
+            pass
+
+    return {
+        "id": bname, "ts": ts_val,
+        "mapKey": map_key, "x": x, "y": y, "z": z,
+        "px": px, "py": py, "sat_px": sat_px, "sat_py": sat_py,
+        "angleAbs": ang_abs, "angleSat": ang_sat, "floor": best_floor
+    }
+TEMPLATE_QUEST_RE = re.compile(r'"templateId"\s*:\s*"([0-9a-f]{24})\s+(description|successMessageText|failMessageText)', re.I)
+RAID_LOC_RE = re.compile(r'"location"\s*:\s*"([A-Za-z0-9_]+)"', re.I)
+RAID_SIDE_RE = re.compile(r'"side"\s*:\s*"(Savage|Pmc)"', re.I)
+WEATHER_CLOUD_RE = re.compile(r'"cloudinessType"\s*:\s*"([^"]+)"', re.I)
+WEATHER_RAIN_RE = re.compile(r'"rainType"\s*:\s*"([^"]+)"', re.I)
+WEATHER_FOG_RE = re.compile(r'"fogType"\s*:\s*"([^"]+)"', re.I)
+TIME_VAR_RE = re.compile(r'"timeVariant"\s*:\s*"([^"]+)"', re.I)
+NICK_LVL_RE = re.compile(r'"Nickname"\s*:\s*"([^"]+)".*?"Level"\s*:\s*(\d+)', re.S)
+BPLACER_ADD_RE = re.compile(r'BPLACER\.?(?:</b>)?\s*Entered add:\s*([A-Za-z0-9_-]+)', re.I)
+TS_LINE_RE = re.compile(r'^(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})')
+PROF_ACC_RE = re.compile(r'ProfileId:([0-9a-f]{24})\s+AccountId:(\d+)', re.I)
+SCENE_BUNDLE_RE = re.compile(r'scene preset path:maps/([a-z0-9_]+)_preset\.bundle', re.I)
+GAME_MODE_RE = re.compile(r'(?:"(?:gameMode|sessionMode)"\s*:\s*"|session\s*mode\s*[:=]\s*)(pve|regular)', re.I)
+
+STARTER_QUEST_IDS = {
+    "5936d90786f7742b1420ba5b", "59674cd986f7744ab26e32f2", "596b43fb86f77457ca186186",
+    "657315df034d76585f032e01", "657315e4a6af4ab4b50f3459", "657315ea034d76585f032e02",
+}
+
+def parse_push_notifications(text, started_set, completed_set, raid_info, zones_set=None, my_aid=""):
+    for m in TEMPLATE_QUEST_RE.finditer(text):
+        qid, kind = m.group(1).lower(), m.group(2).lower()
+        if kind == "description":
+            if qid in completed_set or (qid in STARTER_QUEST_IDS and len(completed_set) >= 5):
+                started_set.clear(); completed_set.clear()
+                if zones_set is not None: zones_set.clear()
+            started_set.add(qid)
+        elif kind == "successmessagetext":
+            completed_set.add(qid)
+        elif kind == "failmessagetext":
+            started_set.discard(qid); completed_set.add(qid)
+
+    for blk in re.split(r'(?=\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})', text):
+        blow = blk.lower()
+        ts_m = TS_LINE_RE.match(blk.strip())
+        ts_str = ts_m.group(1) if ts_m else ""
+        if '"type": "groupmatchraidsettings"' in blow:
+            lm = RAID_LOC_RE.search(blk)
+            if lm and MAP_CODE_TO_KEY.get(lm.group(1).lower()):
+                raid_info["lastMap"] = MAP_CODE_TO_KEY[lm.group(1).lower()]
+                raid_info["raidSeq"] += 1
+            sm = RAID_SIDE_RE.search(blk)
+            if sm:
+                raid_info["lastFaction"] = "scav" if sm.group(1).lower() == "savage" else "pmc"
+            cm, rm, fm, tm = WEATHER_CLOUD_RE.search(blk), WEATHER_RAIN_RE.search(blk), WEATHER_FOG_RE.search(blk), TIME_VAR_RE.search(blk)
+            raid_info["weather"] = {"cloud": cm.group(1) if cm else "", "rain": rm.group(1) if rm else "", "fog": fm.group(1) if fm else "", "timeVariant": tm.group(1) if tm else ""}
+        elif any(t in blow for t in ('"type": "groupmatchraidready"', '"type": "groupmatchinvitesend"', '"type": "groupmatchupdate"')):
+            sub = blk[re.search(rf'"aid"\s*:\s*{re.escape(my_aid)}\b', blk).end():] if (my_aid and re.search(rf'"aid"\s*:\s*{re.escape(my_aid)}\b', blk)) else ("" if my_aid else blk)
+            nlm = NICK_LVL_RE.search(sub[:600]) if sub else None
+            if nlm:
+                raid_info["playerName"], raid_info["playerLevel"] = nlm.group(1), int(nlm.group(2))
+        elif '"type": "userconfirmed"' in blow:
+            lm = RAID_LOC_RE.search(blk)
+            if lm and MAP_CODE_TO_KEY.get(lm.group(1).lower()):
+                raid_info["lastMap"] = MAP_CODE_TO_KEY[lm.group(1).lower()]
+            raid_info["inRaid"], raid_info["raidStartTs"] = True, ts_str
+        elif '"type": "usermatchover"' in blow or '"type": "groupmatchraidnotready"' in blow:
+            raid_info["inRaid"], raid_info["raidStartTs"] = False, ""
+
+def parse_application_session(text, raid_info):
+    for line in text.splitlines():
+        low = line.lower()
+        ts_m = TS_LINE_RE.match(line)
+        ts_str = ts_m.group(1) if ts_m else ""
+        gm = GAME_MODE_RE.search(line)
+        if gm:
+            raid_info["gameMode"] = "pve" if gm.group(1).lower() == "pve" else "pvp"
+        if "scene preset path:maps/" in low:
+            sm = SCENE_BUNDLE_RE.search(line)
+            if sm and MAP_CODE_TO_KEY.get(sm.group(1).lower()):
+                raid_info["lastMap"] = MAP_CODE_TO_KEY[sm.group(1).lower()]
+                raid_info["raidSeq"] += 1
+        elif "gamestarted:" in low or "locationloaded:" in low:
+            raid_info["inRaid"] = True
+            if ts_str: raid_info["raidStartTs"] = ts_str
+        elif any(k in low for k in ("local game matching cancelled", "completeselectedprofile", "disposing beclient")):
+            raid_info["inRaid"], raid_info["raidStartTs"] = False, ""
+
+def parse_output_logs(text, zones_set, raid_info=None):
+    saw_insurance = False
+    for line in text.splitlines():
+        low = line.lower()
+        bm = BPLACER_ADD_RE.search(line)
+        if bm:
+            zones_set.add(bm.group(1).strip().lower())
+        if raid_info is not None:
+            gm = GAME_MODE_RE.search(line)
+            if gm:
+                raid_info["gameMode"] = "pve" if gm.group(1).lower() == "pve" else "pvp"
+            if "showmatchmakersideselection" in low: saw_insurance = False
+            elif "showinsurancescreen" in low: saw_insurance = True
+            elif "showmatchmakeracceptscreen" in low:
+                raid_info["lastFaction"] = "pmc" if saw_insurance else "scav"; saw_insurance = False
+            elif "side = savage" in low and "wasn't found" not in low: raid_info["lastFaction"] = "scav"
+            elif "side = pmc" in low and "wasn't found" not in low: raid_info["lastFaction"] = "pmc"
+_HISTORY_CACHE = {"cacheKey": "", "completed": set(), "started": set(), "zones": set(), "scannedDirs": set(), "playerName": "", "playerLevel": None}
+
+def get_session_profile_info(sdir):
+    for af in glob.glob(os.path.join(sdir, "*application*.log")):
+        try:
+            m = PROF_ACC_RE.search(open(af, "r", encoding="utf-8", errors="ignore").read())
+            if m: return m.group(1).lower(), m.group(2)
+        except Exception: pass
+    return "", ""
+
+def scan_eft_logs(logs_dir, is_custom=False, write_debug=False, active_map_hint="", delete_screenshots=False):
+    result = {
+        "found": False, "logsDir": logs_dir, "isCustom": is_custom,
+        "started": [], "completed": [], "completedZones": [],
+        "lastMap": None, "lastFaction": None, "raidSeq": 0, "gameMode": "",
+        "inRaid": False, "raidStartTs": "", "weather": {},
+        "playerName": "", "playerLevel": None, "gps": None
+    }
+    if not logs_dir or not os.path.isdir(logs_dir):
+        return result
+
+    result["found"] = True
+    all_dirs = sorted([d for d in glob.glob(os.path.join(logs_dir, "log_*")) if os.path.isdir(d)], key=os.path.getmtime)
+    active_pid, active_aid = "", ""
+    for sdir in reversed(all_dirs):
+        pid, aid = get_session_profile_info(sdir)
+        if pid: active_pid, active_aid = pid, aid; break
+
+    session_dirs = []
+    for sdir in reversed(all_dirs):
+        pid, _ = get_session_profile_info(sdir)
+        if pid and active_pid and pid != active_pid: break
+        session_dirs.append(sdir)
+    session_dirs.reverse()
+
+    cache_key = f"{logs_dir}::{active_pid}"
+    if _HISTORY_CACHE["cacheKey"] != cache_key:
+        _HISTORY_CACHE.update({"cacheKey": cache_key, "completed": set(), "started": set(), "zones": set(), "scannedDirs": set(), "playerName": "", "playerLevel": None})
+
+    latest_dir = session_dirs[-1] if session_dirs else None
+    for sdir in session_dirs[:-1]:
+        bname = os.path.basename(sdir)
+        if bname in _HISTORY_CACHE["scannedDirs"]: continue
+        dummy = {"lastMap": None, "lastFaction": None, "raidSeq": 0, "inRaid": False, "raidStartTs": "", "weather": {}, "playerName": "", "playerLevel": None}
+        for lf in sorted(glob.glob(os.path.join(sdir, "*push-notifications*.log")), key=os.path.getmtime):
+            try: parse_push_notifications(open(lf, "r", encoding="utf-8", errors="ignore").read(), _HISTORY_CACHE["started"], _HISTORY_CACHE["completed"], dummy, _HISTORY_CACHE["zones"], active_aid)
+            except Exception: pass
+        if dummy["playerName"]: _HISTORY_CACHE["playerName"] = dummy["playerName"]
+        if dummy["playerLevel"]: _HISTORY_CACHE["playerLevel"] = dummy["playerLevel"]
+        for lf in sorted(glob.glob(os.path.join(sdir, "*output*.log")), key=os.path.getmtime):
+            try: parse_output_logs(open(lf, "r", encoding="utf-8", errors="ignore").read(), _HISTORY_CACHE["zones"], None)
+            except Exception: pass
+        _HISTORY_CACHE["scannedDirs"].add(bname)
+
+    started_set, completed_set, zones_set = set(_HISTORY_CACHE["started"]), set(_HISTORY_CACHE["completed"]), set(_HISTORY_CACHE["zones"])
+    raid_info = {"lastMap": None, "lastFaction": None, "raidSeq": 0, "gameMode": "", "inRaid": False, "raidStartTs": "", "weather": {}, "playerName": _HISTORY_CACHE["playerName"], "playerLevel": _HISTORY_CACHE["playerLevel"]}
+
+    if latest_dir:
+        for lf in sorted(glob.glob(os.path.join(latest_dir, "*output*.log")), key=os.path.getmtime):
+            try: parse_output_logs(open(lf, "r", encoding="utf-8", errors="ignore").read(), zones_set, raid_info)
+            except Exception: pass
+        for lf in sorted(glob.glob(os.path.join(latest_dir, "*push-notifications*.log")), key=os.path.getmtime):
+            try: parse_push_notifications(open(lf, "r", encoding="utf-8", errors="ignore").read(), started_set, completed_set, raid_info, zones_set, active_aid)
+            except Exception: pass
+        for lf in sorted(glob.glob(os.path.join(latest_dir, "*application*.log")), key=os.path.getmtime):
+            try: parse_application_session(open(lf, "r", encoding="utf-8", errors="ignore").read(), raid_info)
+            except Exception: pass
+
+    if latest_dir and raid_info["raidSeq"] > 0:
+        raid_info["raidSeq"] = f"{os.path.basename(latest_dir)}#{raid_info['raidSeq']}"
+
+    started_set -= completed_set
+    result["started"], result["completed"], result["completedZones"] = sorted(started_set), sorted(completed_set), sorted(zones_set)
+    result.update(raid_info)
+
+    gps_map = active_map_hint or raid_info["lastMap"] or ""
+    if gps_map:
+        result["gps"] = scan_latest_screenshot(gps_map, delete_after=delete_screenshots)
+
+    state_sig = (result["inRaid"], result["lastMap"], result["lastFaction"], len(started_set), len(completed_set), len(zones_set))
+    if write_debug or _LAST_LOGGED_STATE.get("sig") != state_sig:
+        _LAST_LOGGED_STATE["sig"] = state_sig
+        write_live_log(f"Sync-Update ({active_pid}) -> inRaid={result['inRaid']} | Map={result['lastMap']} | Side={result['lastFaction']} | Aktiv={len(started_set)} | Erledigt={len(completed_set)} | Marker={len(zones_set)}")
+    return result
+
+def save_server_backup(payload, is_auto=False):
+    os.makedirs(BACKUP_DIR, exist_ok=True)
+    ts = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    fname = f"{'AutoBackup_' if is_auto else 'TarkovNav_Backup_'}{ts}.json"
+    fpath = os.path.join(BACKUP_DIR, fname)
+    with open(fpath, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2)
+    if is_auto:
+        for old_f in sorted(glob.glob(os.path.join(BACKUP_DIR, "AutoBackup_*.json")), key=os.path.getmtime)[:-15]:
+            try: os.remove(old_f)
+            except Exception: pass
+    write_live_log(f"Backup gespeichert: Backups/{fname}")
+    return fpath
+
+def get_latest_server_backup():
+    if not os.path.isdir(BACKUP_DIR): return None, None
+    files = sorted(glob.glob(os.path.join(BACKUP_DIR, "*.json")), key=os.path.getmtime)
+    return (os.path.basename(files[-1]), json.load(open(files[-1], encoding="utf-8"))) if files else (None, None)
+
+class TarkovQuestieHandler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=BASE_DIR, **kwargs)
+    def log_message(self, fmt, *args):
+        first = str(args[0]) if args else ""
+        if "/api/" not in first and "favicon.ico" not in first:
+            super().log_message(fmt, *args)
+    def _send_json(self, obj, status=200):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+    def do_GET(self):
+        if self.path == "/favicon.ico":
+            self.send_response(204); self.end_headers(); return
+        if self.path.startswith("/api/live-sync"):
+            from urllib.parse import urlparse, parse_qs
+            qs = parse_qs(urlparse(self.path).query)
+            map_hint = (qs.get("map") or [""])[0]
+            del_ss = (qs.get("delss") or ["0"])[0] == "1"
+            logs_dir, is_custom = detect_eft_logs_dir()
+            self._send_json(scan_eft_logs(logs_dir, is_custom, write_debug=False, active_map_hint=map_hint, delete_screenshots=del_ss))
+            return
+        if self.path.startswith("/api/backup/latest"):
+            fname, data = get_latest_server_backup()
+            self._send_json({"found": bool(data), "fileName": fname, "data": data}); return
+        super().do_GET()
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(length).decode("utf-8", errors="ignore")
+        try:
+            data = json.loads(raw) if raw else {}
+            if self.path.startswith("/api/live-sync-config"):
+                cfg = load_sync_config()
+                cfg["logsDir"] = (data.get("logsDir") or "").strip()
+                save_sync_config(cfg)
+                logs_dir, is_custom = detect_eft_logs_dir()
+                scan_eft_logs(logs_dir, is_custom, write_debug=True)
+                self._send_json({"ok": True, "found": bool(logs_dir), "logsDir": logs_dir, "isCustom": is_custom}); return
+            if self.path.startswith("/api/backup/save"):
+                saved_path = save_server_backup(data.get("payload") or data, is_auto=bool(data.get("auto") or data.get("isAuto")))
+                self._send_json({"ok": True, "path": saved_path, "fileName": os.path.basename(saved_path)}); return
+        except Exception as e:
+            write_live_log(f"API-Fehler ({self.path}): {e}")
+            self._send_json({"ok": False, "error": str(e)}, 400); return
+        self.send_error(404)
+
+if __name__ == "__main__":
+    init_gps_calibration()
+    logs, is_c = detect_eft_logs_dir()
+    write_live_log(f"Server gestartet in: {BASE_DIR} (GPS-Maps kalibriert: {len(_GPS_CALIBRATION)})")
+    write_live_log(f"Tarkov Logs-Ordner: {logs if logs else 'Noch nicht gefunden'}")
+    scan_eft_logs(logs, is_c, write_debug=True)
+    server = ThreadingHTTPServer(("127.0.0.1", PORT), TarkovQuestieHandler)
+    print(f"[Server] TarkovNav running on http://localhost:{PORT}")
+    server.serve_forever()

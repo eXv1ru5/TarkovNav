@@ -1,0 +1,2236 @@
+const I18N = {
+  en: {
+    settingsTitle: "Configure map quality, visibility & live-sync",
+    langTitle: "Switch language (EN/DE)",
+    raidBtn: "⚔️ Raid",
+    raidTitle: "Collapse sidebar",
+    mapLabel: "Map",
+    factionLabel: "Faction",
+    factionAll: "All",
+    styleTitle: "Switch between Abstract and Satellite",
+    resetBtn: "⟲ Reset",
+    resetTitle: "Center map view",
+    backupBtn: "💾 Backup",
+    backupTitle: "Save quests, keys & settings",
+    loadBtn: "📂 Load",
+    loadTitle: "Restore saved backup",
+    floorHeader: "Floor / Level",
+    filterHeader: "Map Filters",
+    fltExtracts: "Extracts",
+    fltTransits: "⇄ Transits",
+    fltBpDocs: "📄 BP Docs",
+    fltQuestLabels: "Quest Names",
+    fltQuestKeys: "Quest Keys",
+    fltAllLocks: "All Locks",
+    fltSpawns: "Spawns",
+    fltBosses: "Bosses",
+    questsHeader: "Quests",
+    activeWord: "active",
+    clearQuests: "Clear selection",
+    searchQuestPh: "Search quest...",
+    allTraders: "All Traders",
+    onlyActiveQuests: "Active only",
+    completedQuestsLbl: "Completed",
+    openMenuBtn: "☰ Open Menu",
+    packlistTitle: "🎒 Raid Packlist",
+    packKeysTitle: "🔑 Keys",
+    packItemsTitle: "📦 Markers & Items",
+    closeWord: "Close",
+    closeBtn: "✕ Close",
+    settingsHeader: "⚙️ Map & Live-Sync Settings",
+    satQualityLbl: "Satellite Map Quality (Resolution)",
+    satOptAuto: "Default (from Master JSON)",
+    satOpt3: "Zoom 3 – Fast (low RAM usage)",
+    satOpt4: "Zoom 4 – HD (balanced)",
+    satOpt5: "Zoom 5 – Ultra-HD (very sharp)",
+    satOpt6: "Zoom 6 / Max – Maximum detail",
+    satQualityHint: "If a map lacks the selected zoom level, the closest available level is loaded automatically.",
+    visibleMapsLbl: "Visible Maps in Dropdown",
+    allOnBtn: "All on",
+    defaultBtn: "Default",
+    applyBtn: "✓ Apply"
+  },
+  de: {
+    settingsTitle: "Karten-Qualität, Sichtbarkeit & Live-Sync einstellen",
+    langTitle: "Sprache wechseln (EN/DE)",
+    raidBtn: "⚔️ Raid",
+    raidTitle: "Seitenleiste ausblenden",
+    mapLabel: "Karte",
+    factionLabel: "Fraktion",
+    factionAll: "Alle",
+    styleTitle: "Zwischen Abstrakt und Satellit wechseln",
+    resetBtn: "⟲ Reset",
+    resetTitle: "Kartenansicht zentrieren",
+    backupBtn: "💾 Backup",
+    backupTitle: "Quests, Schlüssel & Einstellungen sichern",
+    loadBtn: "📂 Laden",
+    loadTitle: "Gesichertes Backup wiederherstellen",
+    floorHeader: "Stockwerk / Ebene",
+    filterHeader: "Karten-Filter",
+    fltExtracts: "Extracts",
+    fltTransits: "⇄ Transits",
+    fltBpDocs: "📄 BP Docs",
+    fltQuestLabels: "Quest-Namen",
+    fltQuestKeys: "Quest-Schlüssel",
+    fltAllLocks: "Alle Schlösser",
+    fltSpawns: "Spawns",
+    fltBosses: "Bosse",
+    questsHeader: "Quests",
+    activeWord: "aktiv",
+    clearQuests: "Auswahl löschen",
+    searchQuestPh: "Quest suchen...",
+    allTraders: "Alle Händler",
+    onlyActiveQuests: "Nur aktive",
+    completedQuestsLbl: "Erledigt",
+    openMenuBtn: "☰ Menü öffnen",
+    packlistTitle: "🎒 Raid-Packliste",
+    packKeysTitle: "🔑 Schlüssel",
+    packItemsTitle: "📦 Marker & Items",
+    closeWord: "Schließen",
+    closeBtn: "✕ Schließen",
+    settingsHeader: "⚙️ Karten- & Live-Sync-Einstellungen",
+    satQualityLbl: "Satelliten-Karten Qualität (Auflösung)",
+    satOptAuto: "Standard (laut Master-JSON)",
+    satOpt3: "Zoom 3 – Schnell (wenig RAM)",
+    satOpt4: "Zoom 4 – HD (ausgewogen)",
+    satOpt5: "Zoom 5 – Ultra-HD (sehr scharf)",
+    satOpt6: "Zoom 6 / Max – Maximale Details",
+    satQualityHint: "Falls eine Karte die gewählte Stufe nicht besitzt, wird automatisch die nächstbeste Stufe geladen.",
+    visibleMapsLbl: "Sichtbare Karten im Dropdown",
+    allOnBtn: "Alle an",
+    defaultBtn: "Standard",
+    applyBtn: "✓ Übernehmen"
+  }
+};
+
+function tUi(key) {
+  return (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
+}
+
+function applyStaticI18n() {
+  document.documentElement.lang = state.lang;
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    const val = tUi(el.dataset.i18n);
+    if (val) el.textContent = val;
+  });
+  document.querySelectorAll("[data-i18n-title]").forEach(el => {
+    const val = tUi(el.dataset.i18nTitle);
+    if (val) el.title = val;
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+    const val = tUi(el.dataset.i18nPlaceholder);
+    if (val) el.placeholder = val;
+  });
+}
+
+function getMasterDataUrl() {
+  return "Tarkov_Map_Daten/tarkov_master_maps_" + (state.gameMode === "pvp" ? "pvp" : "pve") + ".json?v=" + Date.now();
+}
+
+const TRADER_NAMES = {
+  "54cb50c76803fa8b248b4571": "Prapor", "54cb57776803fa99248b456e": "Therapist",
+  "579dc571d53a0658a154fbec": "Fence", "58330581ace78e27b8b10cee": "Skier",
+  "5935c25fb3acc3127c3d8cd9": "Peacekeeper", "5a7c2eca46aef81a7ca2145d": "Mechanic",
+  "5ac3b934156ae10c4430e83c": "Ragman", "5c0647fdd443bc2504c2d371": "Jaeger",
+  "638f541a29ffd1183d187f57": "Lightkeeper", "656f0f98d80a697f855d34b1": "BTR Driver",
+  "6617beeaa9cfa777ca915b7c": "Ref"
+};
+
+const MOB_BOSS_NAMES = {
+  "bossBully": "Reshala", "bossKnight": "The Goons (Knight)", "bossPartisan": "Partisan",
+  "sectantPriest": "Cultist Priest", "bossKilla": "Killa", "bossTagilla": "Tagilla",
+  "bossGluhar": "Glukhar", "bossKojaniy": "Shturman", "bossSanitar": "Sanitar",
+  "bossZryachiy": "Zryachiy", "bossBoar": "Kaban", "bossKolontay": "Kollontay", "bossBTR": "BTR"
+};
+
+const ICEBREAKER_DECKS = {
+  "Bridge_Roof": "10", "Bridge": "9", "Stairs_(blocked)": "8", "Officers'_Deck": "7",
+  "Accommodation_(upper)": "6", "Accommodation_(mid)": "5", "Accommodation_(lower)": "4",
+  "Gym/Canteen": "3", "Helipad": "2", "Infirmary": "1", "Storage/Security": "0",
+  "Fuel_Pumps": "-1", "Fuel_Pumps_(lower)": "-1",
+  "Engine_Room": "-2", "Engine_Room_(upper)": "-2", "Control_Room": "-3"
+};
+
+const state = {
+  maps: {},
+  gameMode: localStorage.getItem("tq_game_mode") || "pve",
+  currentMapKey: localStorage.getItem("tq_current_map") || "customs",
+  currentFloor: "Ground_Level",
+  mapStyle: localStorage.getItem("tq_map_style") || "abstract",
+  satZoom: localStorage.getItem("tq_sat_zoom") || "auto",
+  hiddenMaps: new Set(JSON.parse(localStorage.getItem("tq_hidden_maps") || "[]")),
+  lang: localStorage.getItem("tq_lang") || "en",
+  faction: localStorage.getItem("tq_faction") || "pmc",
+  selectedQuests: new Set(JSON.parse(localStorage.getItem("tq_selected_quests_" + (localStorage.getItem("tq_game_mode") || "pve")) || localStorage.getItem("tq_selected_quests") || "[]")),
+  completedQuests: new Set(JSON.parse(localStorage.getItem("tq_completed_quests_" + (localStorage.getItem("tq_game_mode") || "pve")) || localStorage.getItem("tq_completed_quests") || "[]")),
+  completedObjectives: new Set(JSON.parse(localStorage.getItem("tq_completed_objectives_" + (localStorage.getItem("tq_game_mode") || "pve")) || localStorage.getItem("tq_completed_objectives") || "[]")),
+  activeKeySpawns: new Set(JSON.parse(localStorage.getItem("tq_active_key_spawns_" + (localStorage.getItem("tq_game_mode") || "pve")) || localStorage.getItem("tq_active_key_spawns") || "[]")),
+  trackedKeys: new Map(JSON.parse(localStorage.getItem("tq_tracked_keys") || "[]")),
+  keySpawnFocusIdx: {},
+  keyLockFocusIdx: {},
+  packSearch: "",
+  packMapScope: localStorage.getItem("tq_pack_scope") || "current",
+  packGroupBy: localStorage.getItem("tq_pack_group") || "map",
+  packCollapsedGroups: new Set(),
+  zoom: 1, panX: 0, panY: 0, mapWidth: 1000, mapHeight: 1000,
+  activeViewBox: "0 0 1000 1000",
+  isDragging: false, dragStartX: 0, dragStartY: 0
+};
+const els = {
+  gameModeToggle: document.getElementById("gameModeToggle"),
+  sidebar: document.getElementById("sidebar"), mapSelect: document.getElementById("mapSelect"),
+  factionSelect: document.getElementById("factionSelect"), mapStyleToggle: document.getElementById("mapStyleToggle"),
+  floorSection: document.getElementById("floorSection"), floorButtons: document.getElementById("floorButtons"),
+  hudFloorBar: document.getElementById("hudFloorBar"), langToggle: document.getElementById("langToggle"),
+  enterRaidModeBtn: document.getElementById("enterRaidModeBtn"), exitRaidModeBtn: document.getElementById("exitRaidModeBtn"),
+  resetViewBtn: document.getElementById("resetViewBtn"), questSearch: document.getElementById("questSearch"),
+  traderFilter: document.getElementById("traderFilter"), onlySelectedQuests: document.getElementById("onlySelectedQuests"),
+  showCompletedQuests: document.getElementById("showCompletedQuests"), completedQuestCount: document.getElementById("completedQuestCount"),
+  selectedQuestCount: document.getElementById("selectedQuestCount"), clearQuestsBtn: document.getElementById("clearQuestsBtn"),
+  questList: document.getElementById("questList"), packlistHud: document.getElementById("packlistHud"),
+  packlistHeader: document.getElementById("packlistHeader"), packlistToggleIcon: document.getElementById("packlistToggleIcon"),
+  packlistTotalCount: document.getElementById("packlistTotalCount"), neededKeysList: document.getElementById("neededKeysList"),
+  keyCount: document.getElementById("keyCount"), neededItemsList: document.getElementById("neededItemsList"),
+  itemCount: document.getElementById("itemCount"), mapStage: document.getElementById("mapStage"),
+  panZoomWrapper: document.getElementById("panZoomWrapper"), mapContainer: document.getElementById("mapContainer"),
+  detailCard: document.getElementById("detailCard"), detailContent: document.getElementById("detailContent"),
+  closeDetailBtn: document.getElementById("closeDetailBtn"), showExtracts: document.getElementById("showExtracts"),
+  showTransits: document.getElementById("showTransits"), showBpDocs: document.getElementById("showBpDocs"),
+  showQuestLabels: document.getElementById("showQuestLabels"), showQuestKeys: document.getElementById("showQuestKeys"),
+  showAllLocks: document.getElementById("showAllLocks"), showSpawns: document.getElementById("showSpawns"),
+  showBosses: document.getElementById("showBosses"), exportProgressBtn: document.getElementById("exportProgressBtn"),
+  importProgressBtn: document.getElementById("importProgressBtn"), importProgressFile: document.getElementById("importProgressFile"),
+  openSettingsBtn: document.getElementById("openSettingsBtn"), settingsModal: document.getElementById("settingsModal"),
+  closeSettingsBtn: document.getElementById("closeSettingsBtn"), saveSettingsBtn: document.getElementById("saveSettingsBtn"),
+  satZoomSelect: document.getElementById("satZoomSelect"), settingsMapList: document.getElementById("settingsMapList"),
+  settingsAllMapsBtn: document.getElementById("settingsAllMapsBtn"), settingsResetMapsBtn: document.getElementById("settingsResetMapsBtn")
+};
+
+const FILTER_KEYS = ["showExtracts", "showTransits", "showBpDocs", "showQuestLabels", "showQuestKeys", "showAllLocks", "showSpawns", "showBosses", "onlySelectedQuests", "showCompletedQuests"];
+
+function getObjUid(mapKey, obj, idx) {
+  const mk = obj._origMapKey || mapKey;
+  const ix = obj._origIdx !== undefined ? obj._origIdx : idx;
+  return mk + "::" + obj.taskId + "::" + (obj.objectiveId || ix) + "::" + Math.round(obj.px || 0) + "_" + Math.round(obj.py || 0);
+}
+
+function getFilterState() {
+  const res = {};
+  for (const k of FILTER_KEYS) if (els[k]) res[k] = els[k].checked;
+  return res;
+}
+
+function applyFilterState(obj) {
+  if (!obj) return;
+  for (const k of FILTER_KEYS) if (els[k] && typeof obj[k] === "boolean") els[k].checked = obj[k];
+}
+
+function loadQuestProgressForMode(mode) {
+  const m = mode === "pvp" ? "pvp" : "pve";
+  state.selectedQuests = new Set(JSON.parse(localStorage.getItem("tq_selected_quests_" + m) || "[]"));
+  state.completedQuests = new Set(JSON.parse(localStorage.getItem("tq_completed_quests_" + m) || "[]"));
+  state.completedObjectives = new Set(JSON.parse(localStorage.getItem("tq_completed_objectives_" + m) || "[]"));
+  state.activeKeySpawns = new Set(JSON.parse(localStorage.getItem("tq_active_key_spawns_" + m) || "[]"));
+}
+
+function savePrefs() {
+  const gm = state.gameMode === "pvp" ? "pvp" : "pve";
+  localStorage.setItem("tq_lang", state.lang);
+  localStorage.setItem("tq_faction", state.faction);
+  localStorage.setItem("tq_map_style", state.mapStyle);
+  localStorage.setItem("tq_sat_zoom", state.satZoom);
+  localStorage.setItem("tq_hidden_maps", JSON.stringify([...state.hiddenMaps]));
+  localStorage.setItem("tq_current_map", state.currentMapKey);
+  localStorage.setItem("tq_selected_quests_" + gm, JSON.stringify([...state.selectedQuests]));
+  localStorage.setItem("tq_completed_quests_" + gm, JSON.stringify([...state.completedQuests]));
+  localStorage.setItem("tq_completed_objectives_" + gm, JSON.stringify([...state.completedObjectives]));
+  localStorage.setItem("tq_active_key_spawns_" + gm, JSON.stringify([...state.activeKeySpawns]));
+  localStorage.setItem("tq_tracked_keys", JSON.stringify([...state.trackedKeys.entries()]));
+  localStorage.setItem("tq_filters", JSON.stringify(getFilterState()));
+}
+
+function exportBackupFile() {
+  savePrefs();
+  const payload = {
+    version: 3, exportedAt: new Date().toISOString(),
+    lang: state.lang, faction: state.faction, mapStyle: state.mapStyle, satZoom: state.satZoom,
+    hiddenMaps: [...state.hiddenMaps], currentMapKey: state.currentMapKey,
+    selectedQuests: [...state.selectedQuests], completedQuests: [...state.completedQuests],
+    completedObjectives: [...state.completedObjectives],
+    activeKeySpawns: [...state.activeKeySpawns], trackedKeys: [...state.trackedKeys.entries()],
+    filters: getFilterState()
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "TarkovNav_Backup_" + new Date().toISOString().slice(0, 10) + ".json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+async function importBackupFile(file) {
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (data.lang) state.lang = data.lang;
+    if (data.faction) state.faction = data.faction;
+    if (data.mapStyle) state.mapStyle = data.mapStyle;
+    if (data.satZoom) state.satZoom = data.satZoom;
+    if (Array.isArray(data.hiddenMaps)) state.hiddenMaps = new Set(data.hiddenMaps);
+    if (Array.isArray(data.selectedQuests)) state.selectedQuests = new Set(data.selectedQuests);
+    if (Array.isArray(data.completedQuests)) state.completedQuests = new Set(data.completedQuests);
+    if (Array.isArray(data.completedObjectives)) state.completedObjectives = new Set(data.completedObjectives);
+    if (Array.isArray(data.activeKeySpawns)) state.activeKeySpawns = new Set(data.activeKeySpawns);
+    if (Array.isArray(data.trackedKeys)) state.trackedKeys = new Map(data.trackedKeys);
+    applyFilterState(data.filters);
+    els.langToggle.textContent = state.lang.toUpperCase();
+    els.factionSelect.value = state.faction;
+    applyStaticI18n();
+    savePrefs(); populateMapSelect();
+    await loadMap(data.currentMapKey && state.maps[data.currentMapKey] ? data.currentMapKey : state.currentMapKey);
+    alert(state.lang === "de" ? "Backup erfolgreich geladen!" : "Backup loaded successfully!");
+  } catch (err) { alert((state.lang === "de" ? "Fehler beim Laden: " : "Error loading backup: ") + err.message); }
+}
+
+async function openSettingsModal() {
+  const availZooms = new Set();
+  for (const m of Object.values(state.maps || {})) {
+    const zm = (m.satSvgFile || "").match(/zoom_(\d+)/);
+    if (zm) availZooms.add(zm[1]);
+  }
+  try {
+    const r = await fetch("Tarkov_Map_Daten/SVG_Maps_Sat/sat_meta.json?v=" + Date.now());
+    if (r.ok) {
+      const meta = await r.json();
+      for (const entry of Object.values(meta || {})) {
+        if (entry && entry.zoom) availZooms.add(String(entry.zoom));
+        const zm = (entry?.satSvgFile || "").match(/zoom_(\d+)/);
+        if (zm) availZooms.add(zm[1]);
+      }
+    }
+  } catch (e) {}
+
+  for (const z of ["3", "4", "5", "6"]) {
+    try {
+      const chk = await fetch("Tarkov_Map_Daten/SVG_Maps_Sat/zoom_" + z + "/customs.svg", { method: "HEAD" });
+      if (chk.ok) availZooms.add(z);
+    } catch (e) {}
+  }
+
+  for (const opt of els.satZoomSelect.options) {
+    if (opt.value === "auto") {
+      opt.hidden = false;
+      opt.disabled = false;
+    } else {
+      const show = availZooms.size === 0 || availZooms.has(opt.value);
+      opt.hidden = !show;
+      opt.disabled = !show;
+    }
+  }
+  if (state.satZoom !== "auto" && availZooms.size > 0 && !availZooms.has(state.satZoom)) {
+    state.satZoom = "auto";
+    savePrefs();
+  }
+  els.satZoomSelect.value = state.satZoom;
+
+  const keys = Object.keys(state.maps).sort((a, b) => tField(state.maps[a], "name").localeCompare(tField(state.maps[b], "name")));
+  els.settingsMapList.innerHTML = keys.map(k => '<label class="toggle-item"><input type="checkbox" data-map-key="' + k + '" ' + (!state.hiddenMaps.has(k) ? "checked" : "") + ' /> ' + tField(state.maps[k], "name") + '</label>').join("");
+  els.settingsModal.classList.remove("hidden");
+}
+
+function tField(obj, base) {
+  if (!obj) return "";
+  const clean = (v) => (v && typeof v === "string" && !["none", "null"].includes(v.trim().toLowerCase())) ? v.trim() : "";
+  const de = clean(obj[base + "_de"]), en = clean(obj[base + "_en"]);
+  return state.lang === "de" ? (de || en || "") : (en || de || "");
+}
+
+function getTraderName(tr) {
+  if (!tr) return "";
+  const id = tr.id || "";
+  if (TRADER_NAMES[id]) return TRADER_NAMES[id];
+  const raw = tField(tr, "name");
+  return raw && raw !== id ? raw : id;
+}
+
+function isSatActive(mapObj) {
+  if (!mapObj) return false;
+  if (state.currentMapKey in {"the-lab":1,"the-labyrinth":1}) return Boolean(mapObj.satSvgFile);
+  return Boolean(state.mapStyle === "satellite" && mapObj.satSvgFile);
+}
+
+function updateStyleButtonLabel() {
+  const btn = els.mapStyleToggle;
+  if (!btn) return;
+  const isDe = state.lang === "de";
+  const mapObj = state.maps[state.currentMapKey];
+  if (state.currentMapKey in {"the-lab":1,"the-labyrinth":1}) { btn.textContent = isDe ? "🛰️ Nur Satellit" : "🛰️ Satellite Only"; btn.disabled = true; return; }
+  if ((!mapObj || !mapObj.satSvgFile)) { btn.textContent = isDe ? "🗺️ Nur Abstrakt" : "🗺️ Abstract Only"; btn.disabled = true; return; }
+  btn.disabled = false;
+  const zTag = (state.mapStyle === "satellite" && state.satZoom !== "auto") ? " (Z" + state.satZoom + ")" : "";
+  btn.textContent = (state.mapStyle === "satellite") ? (isDe ? "🛰️ Satellit" : "🛰️ Satellite") + zTag : (isDe ? "🗺️ Abstrakt" : "🗺️ Abstract");
+}
+
+async function init() {
+  try { state.maps = await (await fetch(getMasterDataUrl())).json(); }
+  catch (err) { alert((state.lang === "de" ? "Fehler beim Laden der Master-JSON: " : "Error loading Master JSON: ") + err.message); return; }
+  try { applyFilterState(JSON.parse(localStorage.getItem("tq_filters") || "null")); } catch (e) {}
+  if (els.gameModeToggle) els.gameModeToggle.textContent = state.gameMode.toUpperCase();
+  els.langToggle.textContent = state.lang.toUpperCase();
+  els.factionSelect.value = state.faction;
+  applyStaticI18n();
+  els.mapStage.style.cssText = "position:relative;overflow:hidden;";
+  els.panZoomWrapper.style.cssText = "position:absolute;top:0px;left:0px;transform-origin:0 0;";
+  populateMapSelect(); setupEvents(); await loadMap(state.currentMapKey);
+}
+
+function populateMapSelect() {
+  const prev = els.mapSelect.value || state.currentMapKey;
+  els.mapSelect.innerHTML = "";
+  const allKeys = Object.keys(state.maps).sort((a, b) => tField(state.maps[a], "name").localeCompare(tField(state.maps[b], "name")));
+  const visibleKeys = allKeys.filter(k => !state.hiddenMaps.has(k));
+  const keys = visibleKeys.length ? visibleKeys : allKeys;
+  for (const k of keys) {
+    const opt = document.createElement("option");
+    opt.value = k; opt.textContent = tField(state.maps[k], "name");
+    els.mapSelect.appendChild(opt);
+  }
+  state.currentMapKey = keys.includes(prev) ? prev : (keys.includes("customs") ? "customs" : keys.at(0));
+  els.mapSelect.value = state.currentMapKey;
+}
+async function fetchSatSvgWithZoomFallback(mapObj) {
+  const defaultFile = mapObj.satSvgFile;
+  const baseName = defaultFile ? defaultFile.split("/").pop() : "";
+  const candidates = [];
+  if (defaultFile && state.satZoom !== "auto") {
+    const startZ = Number(state.satZoom);
+    for (let z = startZ; z >= 3; z--) candidates.push("Tarkov_Map_Daten/SVG_Maps_Sat/zoom_" + z + "/" + baseName);
+  }
+  if (defaultFile) candidates.push(defaultFile);
+
+  for (const url of candidates) {
+    try {
+      const resp = await fetch(url);
+      if (resp.ok) {
+        const txt = await resp.text();
+        const m = txt.match(/viewBox="([^"]+)"/i);
+        return { text: txt, viewBox: m ? m.at(1) : (mapObj.satViewBox || "0 0 1000 1000") };
+      }
+    } catch (e) {}
+  }
+  return { text: "", viewBox: mapObj.satViewBox || "0 0 1000 1000" };
+}
+
+async function loadMap(mapKey, skipReset = false) {
+  const sameMap = (state.currentMapKey === mapKey && skipReset);
+  const stageW = els.mapStage.clientWidth || (window.innerWidth - 390);
+  const stageH = els.mapStage.clientHeight || window.innerHeight;
+  const oldRelX = state.mapWidth && state.zoom ? ((stageW * 0.5 - state.panX) / (state.mapWidth * state.zoom)) : 0.5;
+  const oldRelY = state.mapHeight && state.zoom ? ((stageH * 0.5 - state.panY) / (state.mapHeight * state.zoom)) : 0.5;
+  const oldRelZoom = state.mapWidth ? (state.zoom * state.mapWidth) : 1000;
+
+  state.currentMapKey = mapKey; els.mapSelect.value = mapKey; savePrefs();
+  const mapObj = state.maps[mapKey];
+  if (!mapObj) return;
+  const oldBoard = document.getElementById("noMapQuestBoard");
+  if (oldBoard) oldBoard.remove();
+  updateStyleButtonLabel();
+  if (!sameMap) state.currentFloor = mapObj.defaultFloor || "Ground_Level";
+
+  const useSat = isSatActive(mapObj);
+  let svgText = "", rawVb = (useSat ? mapObj.satViewBox : mapObj.viewBox) || "0 0 1000 1000";
+
+  try {
+    if (useSat) {
+      const res = await fetchSatSvgWithZoomFallback(mapObj);
+      svgText = res.text; rawVb = res.viewBox;
+    } else {
+      svgText = mapObj.svgFile ? await (await fetch(mapObj.svgFile)).text() : "";
+    }
+  } catch (e) { console.error("SVG Load Error:", e); }
+
+  state.activeViewBox = rawVb;
+  const vb = rawVb.trim().split(/[\s,]+/).map(Number);
+  state.mapWidth = vb.at(2) || 1000; state.mapHeight = vb.at(3) || 1000;
+  els.mapContainer.style.width = state.mapWidth + "px"; els.mapContainer.style.height = state.mapHeight + "px";
+
+  let baseLayer = document.getElementById("baseSvgLayer");
+  if (!baseLayer) {
+    baseLayer = document.createElement("div"); baseLayer.id = "baseSvgLayer";
+    baseLayer.style.cssText = "position:absolute;top:0;left:0;width:100%;height:100%;z-index:1;pointer-events:none;";
+    const oldImg = document.getElementById("mapImage"); if (oldImg) oldImg.remove();
+    els.mapContainer.insertBefore(baseLayer, els.mapContainer.firstChild);
+  }
+
+  svgText = svgText.replace(/<style[^>]*>([\s\S]*?)<\/style>/gi, (m, css) => {
+    const scoped = css.replace(/([^{}@]+)\{/g, (m2, sel) => {
+      const s = sel.trim();
+      if (!s || s.startsWith("@") || s.startsWith("from") || s.startsWith("to") || /^\d+%$/.test(s)) return m2;
+      return s.split(",").map(part => "#baseSvgLayer " + part.trim()).join(", ") + " {";
+    });
+    return "<style>" + scoped + "</style>";
+  });
+  baseLayer.innerHTML = svgText;
+  const innerSvg = baseLayer.querySelector("svg");
+  if (innerSvg) {
+    innerSvg.removeAttribute("width"); innerSvg.removeAttribute("height");
+    innerSvg.setAttribute("viewBox", rawVb);
+	innerSvg.setAttribute("preserveAspectRatio", "none");
+    innerSvg.style.cssText = "width:100%;height:100%;display:block;";
+  }
+
+  applyFloorToSvg(mapObj);
+  if (sameMap) {
+    state.zoom = oldRelZoom / state.mapWidth;
+    state.panX = stageW * 0.5 - oldRelX * state.mapWidth * state.zoom;
+    state.panY = stageH * 0.5 - oldRelY * state.mapHeight * state.zoom;
+    applyTransform();
+  } else if (!skipReset) {
+    resetView();
+  }
+  renderFloorButtons(mapObj); populateTraderFilter(mapObj); renderQuestList(); renderPacklist(); renderMarkers();
+}
+function applyFloorToSvg(mapObj) {
+  const baseLayer = document.getElementById("baseSvgLayer");
+  if (!baseLayer) return;
+  const allFloors = new Set(mapObj.floors || []);
+  if (mapObj.defaultFloor) allFloors.add(mapObj.defaultFloor);
+  const exclusiveMap = (state.currentMapKey === "icebreaker");
+  const isUnderground = (state.currentMapKey !== "the-lab") && /basement|bunker|underground|tunnel|parking|technical|sub/i.test(state.currentFloor);
+  for (const fl of allFloors) {
+    const el = baseLayer.querySelector('[id="' + fl + '"]');
+    if (!el) continue;
+    if (state.currentFloor === "ALL" || fl === state.currentFloor) {
+      el.style.display = ""; el.style.opacity = "1";
+    } else if (state.currentMapKey === "interchange" && fl === mapObj.defaultFloor) {
+      el.style.display = ""; el.style.opacity = "0.22";
+    } else if (!exclusiveMap && !isUnderground && fl === mapObj.defaultFloor) {
+      el.style.display = ""; el.style.opacity = "0.25";
+    } else {
+      el.style.display = "none";
+    }
+  }
+}
+
+function resetView() {
+  const stageW = els.mapStage.clientWidth || (window.innerWidth - 390), stageH = els.mapStage.clientHeight || window.innerHeight;
+  state.zoom = Math.max(Math.min((stageW - 60) / state.mapWidth, (stageH - 60) / state.mapHeight), 0.1);
+  state.panX = (stageW - state.mapWidth * state.zoom) / 2;
+  state.panY = (stageH - state.mapHeight * state.zoom) / 2;
+  applyTransform();
+}
+
+function updateMarkerPositions() {
+  const layer = document.getElementById("htmlMarkerLayer");
+  if (!layer) return;
+  const vbX = Number(layer.dataset.vbx || 0), vbY = Number(layer.dataset.vby || 0);
+  const vbW = Number(layer.dataset.vbw || 1000), vbH = Number(layer.dataset.vbh || 1000);
+  for (const pin of layer.children) {
+    const px = Number(pin.dataset.px), py = Number(pin.dataset.py);
+    const ox = Number(pin.dataset.ox || 0), oy = Number(pin.dataset.oy || 0);
+    const sx = state.panX + ((px - vbX) / vbW) * state.mapWidth * state.zoom - ox;
+    const sy = state.panY + ((py - vbY) / vbH) * state.mapHeight * state.zoom - oy;
+    pin.style.transform = "translate(" + sx + "px, " + sy + "px)";
+  }
+}
+
+let sharpTimer = null;
+function applyTransform() {
+  const curW = parseFloat(els.panZoomWrapper.style.width) || state.mapWidth;
+  const curH = parseFloat(els.panZoomWrapper.style.height) || state.mapHeight;
+  const curScaleX = (state.mapWidth * state.zoom) / curW;
+  els.panZoomWrapper.style.transformOrigin = "0 0";
+  els.panZoomWrapper.style.transform = "translate(" + state.panX + "px, " + state.panY + "px) scale(" + curScaleX + ")";
+
+  clearTimeout(sharpTimer);
+  sharpTimer = setTimeout(() => {
+    const bakeScale = Math.min(state.zoom, 12000 / Math.max(state.mapWidth, state.mapHeight, 1));
+    const w = Math.round(state.mapWidth * bakeScale);
+    const h = Math.round(state.mapHeight * bakeScale);
+    const remScale = state.zoom / bakeScale;
+    els.panZoomWrapper.style.width = w + "px";
+    els.panZoomWrapper.style.height = h + "px";
+    els.mapContainer.style.width = w + "px";
+    els.mapContainer.style.height = h + "px";
+    els.panZoomWrapper.style.transform = "translate(" + state.panX + "px, " + state.panY + "px) scale(" + remScale + ")";
+  }, 20);
+
+  updateMarkerPositions();
+}
+
+function formatFloorName(raw) {
+  if (!raw) return "Standard";
+  const label = raw.replace(/_/g, " ");
+  if (state.currentMapKey === "icebreaker" && ICEBREAKER_DECKS[raw] !== undefined) {
+    return "[" + ICEBREAKER_DECKS[raw] + "] " + label;
+  }
+  return label;
+}
+
+function renderFloorButtons(mapObj) {
+  const floors = mapObj.floors?.length ? [...mapObj.floors] : [];
+  if (mapObj.defaultFloor && !floors.includes(mapObj.defaultFloor)) floors.unshift(mapObj.defaultFloor);
+  if (state.currentMapKey === "icebreaker") {
+    floors.sort((a, b) => Number(ICEBREAKER_DECKS[b] ?? -99) - Number(ICEBREAKER_DECKS[a] ?? -99));
+  }
+  els.floorButtons.innerHTML = ""; els.hudFloorBar.innerHTML = "";
+  if (floors.length <= 1) { els.floorSection.classList.add("hidden"); els.hudFloorBar.classList.add("hidden"); return; }
+  els.floorSection.classList.remove("hidden"); els.hudFloorBar.classList.remove("hidden");
+  for (const fl of [...floors, "ALL"]) {
+    const label = fl === "ALL" ? (state.lang === "de" ? "Alle Ebenen" : "All Floors") : formatFloorName(fl);
+    for (const box of [els.floorButtons, els.hudFloorBar]) {
+      const btn = document.createElement("button");
+      btn.className = "floor-btn" + (state.currentFloor === fl ? " active" : "");
+      btn.textContent = label; btn.onclick = () => selectFloor(fl);
+      box.appendChild(btn);
+    }
+  }
+}
+
+function selectFloor(fl) {
+  state.currentFloor = fl;
+  const mapObj = state.maps[state.currentMapKey];
+  applyFloorToSvg(mapObj); renderFloorButtons(mapObj); renderMarkers();
+}
+function populateTraderFilter(mapObj) {
+  const traders = new Map();
+  for (const q of mapObj.questObjectives || []) if (q.trader?.id) traders.set(q.trader.id, getTraderName(q.trader));
+  const prev = els.traderFilter.value;
+  els.traderFilter.innerHTML = '<option value="all">' + (state.lang === "de" ? "Alle Händler" : "All Traders") + '</option>';
+  for (const [id, name] of [...traders.entries()].sort((a, b) => a.at(1).localeCompare(b.at(1)))) {
+    const opt = document.createElement("option"); opt.value = id; opt.textContent = name; els.traderFilter.appendChild(opt);
+  }
+  if (traders.has(prev)) els.traderFilter.value = prev;
+}
+
+function getUniqueMapQuests(mapObj) {
+  const map = new Map();
+  const list = mapObj.questObjectives || [];
+  list.forEach((obj, idx) => {
+    if (!obj.taskId) return;
+    if (!map.has(obj.taskId)) {
+      const deN = (obj.taskName_de || "").trim();
+      const enN = (obj.taskName_en || "").trim();
+      const qName = state.lang === "de" ? (deN && enN && deN.toLowerCase() !== enN.toLowerCase() ? deN + " (" + enN + ")" : (deN || enN || obj.taskId)) : (enN || deN || obj.taskId);
+      map.set(obj.taskId, {
+        taskId: obj.taskId, name: qName, searchNames: (deN + " " + enN).toLowerCase(),
+        traderName: getTraderName(obj.trader), traderId: obj.trader?.id || "",
+        kappa: obj.kappaRequired, objectives: [], _seenObjKeys: new Map()
+      });
+    }
+    const qEntry = map.get(obj.taskId);
+    const uid = getObjUid(state.currentMapKey, obj, idx);
+    const dedupKey = (obj.objectiveId || (obj.description_en || obj.description_de || "").trim().toLowerCase()) + "::" + (obj.floor || "");
+
+    if (qEntry._seenObjKeys.has(dedupKey)) {
+      const existingObj = qEntry._seenObjKeys.get(dedupKey);
+      existingObj._allUids.push(uid);
+      if (!existingObj.wikiImages?.length && obj.wikiImages?.length) existingObj.wikiImages = obj.wikiImages;
+    } else {
+      const newObj = { ...obj, _uid: uid, _allUids: [uid] };
+      qEntry._seenObjKeys.set(dedupKey, newObj);
+      qEntry.objectives.push(newObj);
+    }
+  });
+  return [...map.values()].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+}
+
+function getAllTaskUidsAcrossMaps(taskId) {
+  const all = [];
+  for (const [mKey, mObj] of Object.entries(state.maps)) {
+    if (mKey === "no-map" || !mObj) continue;
+    (mObj.questObjectives || []).forEach((o, idx) => {
+      if (o.taskId === taskId) all.push(getObjUid(mKey, o, idx));
+    });
+  }
+  return all;
+}
+
+function toggleSingleObjective(taskId, uid, allUids, extraUids = null) {
+  const targetUids = (Array.isArray(extraUids) && extraUids.length) ? extraUids : [uid];
+  const globalUids = getAllTaskUidsAcrossMaps(taskId);
+  const checkUids = globalUids.length ? globalUids : allUids;
+
+  if (state.completedObjectives.has(uid)) {
+    for (const id of targetUids) state.completedObjectives.delete(id);
+    state.completedQuests.delete(taskId);
+    state.selectedQuests.add(taskId);
+  } else {
+    for (const id of targetUids) state.completedObjectives.add(id);
+    if (checkUids.length > 0 && checkUids.every(id => state.completedObjectives.has(id))) {
+      state.completedQuests.add(taskId);
+      state.selectedQuests.delete(taskId);
+    }
+  }
+  savePrefs(); renderQuestList(); renderPacklist(); renderMarkers();
+}
+
+function openQuestDetail(q) {
+  if (!q?.objectives.length) return;
+  const isDe = state.lang === "de";
+  const first = q.objectives.at(0);
+  const descs = [...new Set(q.objectives.map(o => tField(o, "description")).filter(Boolean))];
+  const rawKeys = q.objectives.flatMap(o => o.neededKeys || []).map(k => [k.id, k]);
+  const keys = [...new Map(rawKeys).values()].map(k => tField(k, "name")).join(", ");
+  const itemTotals = new Map();
+  for (const o of q.objectives) {
+    for (const it of o.requiredItems || []) {
+      if (!it?.id) continue;
+      const prev = itemTotals.get(it.id);
+      itemTotals.set(it.id, { ...it, count: (prev?.count || 0) + (it.count || 1) });
+    }
+  }
+  const items = [...itemTotals.values()].map(i => (i.count > 1 ? i.count + "x " : "") + tField(i, "name")).join(", ");
+  const floors = [...new Set(q.objectives.map(o => formatFloorName(o.floor)))].join(", ");
+  const hasPins = q.objectives.some(o => o.px !== undefined && o.px !== null);
+  const noPinHint = !hasPins ? (isDe ? "\n📍 Keine Map-Pins verfügbar (siehe Wiki-Karte oben)" : "\n📍 No map pins available (see Wiki map above)") : "";
+  const bodyTxt = descs.join("\n• ") + (keys ? (isDe ? "\n🔑 Schlüssel: " : "\n🔑 Keys: ") + keys : "") + (items ? "\n📦 Items: " + items : "") + (isDe ? "\nStockwerk: " : "\nFloor: ") + floors + noPinHint;
+  showDetails(q.traderName, q.name, bodyTxt, tField(first, "wikiGuide"), first.wikiImages || []);
+  const dB = document.createElement("button");
+  dB.className = "btn-small btn-accent"; dB.style.marginTop = "10px"; dB.textContent = isDe ? "📖 Quest-Details" : "📖 Quest Details";
+  dB.onclick = () => openQuestDossierModal(q);
+  els.detailContent.appendChild(dB);
+}
+function renderQuestList() {
+  const mapObj = state.maps[state.currentMapKey];
+  if (!mapObj) return;
+  const isDe = state.lang === "de";
+  const uniqueQuests = getUniqueMapQuests(mapObj);
+  const query = els.questSearch.value.trim().toLowerCase();
+  const traderId = els.traderFilter.value;
+  const onlySel = els.onlySelectedQuests.checked;
+  const showDone = els.showCompletedQuests?.checked || false;
+
+  const isMapQuestDone = (q) => {
+    const uids = q.objectives.flatMap(o => o._allUids || [o._uid]);
+    return state.completedQuests.has(q.taskId) || (uids.length > 0 && uids.every(id => state.completedObjectives.has(id)));
+  };
+
+  els.selectedQuestCount.textContent = uniqueQuests.filter(q => state.selectedQuests.has(q.taskId) && !isMapQuestDone(q)).length;
+  if (els.completedQuestCount) {
+    els.completedQuestCount.textContent = uniqueQuests.filter(q => isMapQuestDone(q)).length;
+  }
+  els.questList.innerHTML = "";
+
+  for (const q of uniqueQuests) {
+    const allUids = q.objectives.flatMap(o => o._allUids || [o._uid]);
+    const isDone = isMapQuestDone(q);
+    const isSel = state.selectedQuests.has(q.taskId) && !isDone;
+    if ((isDone && !showDone) || (onlySel && !isSel) || (traderId !== "all" && q.traderId !== traderId)) continue;
+    if (query && !(q.searchNames || q.name.toLowerCase()).includes(query) && !q.traderName.toLowerCase().includes(query)) continue;
+
+    const doneObjCount = q.objectives.filter(o => state.completedObjectives.has(o._uid)).length;
+    const spotLabel = (q.objectives.length > 1 && doneObjCount > 0)
+      ? (q.objectives.length - doneObjCount) + "/" + q.objectives.length + (isDe ? " Spot(s) offen" : " spot(s) left")
+      : q.objectives.length + (isDe ? " Spot(s)" : " spot(s)");
+
+    const item = document.createElement("div");
+    item.className = "quest-item" + (isSel ? " selected" : "") + (isDone ? " completed" : "");
+    item.style.flexWrap = "wrap";
+
+    const left = document.createElement("div");
+    left.className = "quest-left"; left.style.flex = "1";
+    const chk = document.createElement("input"); chk.type = "checkbox"; chk.checked = isSel;
+    const meta = document.createElement("div"); meta.className = "quest-meta";
+    meta.innerHTML = '<div class="quest-title">' + q.name + '</div><div class="quest-sub">' + q.traderName + ' • ' + spotLabel + (q.kappa ? " • Kappa" : "") + '</div>';
+    left.appendChild(chk); left.appendChild(meta);
+
+    const doneBtn = document.createElement("button");
+    doneBtn.type = "button"; doneBtn.className = "quest-done-btn";
+    doneBtn.textContent = isDone ? (isDe ? "✓ Erledigt" : "✓ Done") : "✓";
+
+    chk.onclick = (e) => {
+      e.stopPropagation();
+      if (chk.checked) {
+        state.selectedQuests.add(q.taskId); state.completedQuests.delete(q.taskId);
+        if (allUids.every(id => state.completedObjectives.has(id))) for (const id of allUids) state.completedObjectives.delete(id);
+      } else {
+        state.selectedQuests.delete(q.taskId);
+      }
+      savePrefs(); renderQuestList(); renderPacklist(); renderMarkers();
+    };
+    doneBtn.onclick = (e) => {
+      e.stopPropagation();
+      if (isDone) {
+        state.completedQuests.delete(q.taskId); state.selectedQuests.add(q.taskId);
+        for (const id of allUids) state.completedObjectives.delete(id);
+      } else {
+        for (const id of allUids) state.completedObjectives.add(id);
+        const globalUids = typeof getAllTaskUidsAcrossMaps === "function" ? getAllTaskUidsAcrossMaps(q.taskId) : allUids;
+        if (globalUids.length > 0 && globalUids.every(id => state.completedObjectives.has(id))) {
+          state.completedQuests.add(q.taskId); state.selectedQuests.delete(q.taskId);
+        }
+      }
+      savePrefs(); renderQuestList(); renderPacklist(); renderMarkers();
+    };
+    item.onclick = () => {
+      if (!isSel) {
+        state.selectedQuests.add(q.taskId); state.completedQuests.delete(q.taskId);
+        if (allUids.every(id => state.completedObjectives.has(id))) for (const id of allUids) state.completedObjectives.delete(id);
+        savePrefs(); renderQuestList(); renderPacklist(); renderMarkers();
+      }
+      openQuestDetail(q);
+    };
+
+    item.appendChild(left); item.appendChild(doneBtn);
+
+    if (isSel && q.objectives.length > 1) {
+      const subList = document.createElement("div");
+      subList.style.cssText = "width:100%;margin-top:6px;padding-top:6px;padding-left:20px;border-top:1px solid rgba(51,65,85,0.65);display:flex;flex-direction:column;gap:4px;";
+      subList.onclick = (e) => e.stopPropagation();
+
+      q.objectives.forEach((obj, idx) => {
+        const isObjDone = state.completedObjectives.has(obj._uid);
+        const row = document.createElement("label");
+        row.style.cssText = "display:flex;align-items:flex-start;gap:6px;font-size:0.74rem;cursor:pointer;color:" + (isObjDone ? "#64748b" : "#cbd5e1") + ";text-decoration:" + (isObjDone ? "line-through" : "none") + ";";
+
+        const sChk = document.createElement("input");
+        sChk.type = "checkbox"; sChk.checked = !isObjDone;
+        sChk.style.cssText = "margin-top:2px;accent-color:#38bdf8;cursor:pointer;";
+        sChk.onchange = () => toggleSingleObjective(q.taskId, obj._uid, allUids, obj._allUids);
+
+        const desc = tField(obj, "description");
+        const shortDesc = desc ? (desc.length > 52 ? desc.slice(0, 50) + "…" : desc) : "Spot #" + (idx + 1);
+        const flTxt = obj.floor ? " [" + formatFloorName(obj.floor) + "]" : "";
+        const txt = document.createElement("span");
+        txt.textContent = "#" + (idx + 1) + ": " + shortDesc + flTxt;
+
+        row.appendChild(sChk); row.appendChild(txt); subList.appendChild(row);
+      });
+      item.appendChild(subList);
+    }
+    els.questList.appendChild(item);
+  }
+}
+function findQuestForDossier(taskId, preferredMapKey) {
+  const tryMaps = [preferredMapKey, state.currentMapKey, "no-map", ...Object.keys(state.maps)].filter(Boolean);
+  for (const mk of tryMaps) {
+    const mObj = state.maps[mk];
+    if (!mObj) continue;
+    const objs = (mObj.questObjectives || []).filter(o => o.taskId === taskId);
+    if (objs.length) {
+      const first = objs.at(0);
+      const deN = (first.taskName_de || "").trim();
+      const enN = (first.taskName_en || "").trim();
+      const qName = state.lang === "de" ? (deN && enN && deN.toLowerCase() !== enN.toLowerCase() ? deN + " (" + enN + ")" : (deN || enN || taskId)) : (enN || deN || taskId);
+      return {
+        taskId, name: qName, traderName: getTraderName(first.trader), traderId: first.trader?.id || "",
+        kappa: first.kappaRequired,
+        objectives: objs.map((o, idx) => ({ ...o, _uid: getObjUid(mk, o, idx) }))
+      };
+    }
+  }
+  return null;
+}
+
+function collectPacklistForSelectedQuests(mapObj) {
+  const keysMap = new Map(), itemsMap = new Map(), seen = new Set();
+  const scope = (state.currentMapKey === "no-map") ? "all" : state.packMapScope;
+
+  const knownKeyDetails = new Map();
+  const keyPrimaryMap = new Map();
+  for (const [mk, m] of Object.entries(state.maps)) {
+    if (mk === "no-map" || !m) continue;
+    const mLabel = tField(m, "name") || mk;
+    for (const o of m.questObjectives || []) {
+      for (const k of o.neededKeys || []) {
+        if (!k?.id) continue;
+        knownKeyDetails.set(k.id, { ...k, ...knownKeyDetails.get(k.id) });
+        if (!keyPrimaryMap.has(k.id)) keyPrimaryMap.set(k.id, { mapKey: mk, mapName: mLabel });
+      }
+    }
+    for (const lk of m.locks || []) {
+      if (!lk.key?.id) continue;
+      if (!knownKeyDetails.has(lk.key.id)) knownKeyDetails.set(lk.key.id, lk.key);
+      if (!keyPrimaryMap.has(lk.key.id)) keyPrimaryMap.set(lk.key.id, { mapKey: mk, mapName: mLabel });
+    }
+  }
+  const searchableKeys = [...knownKeyDetails.values()].filter(k => (k.name_en || "").length >= 6);
+
+  const registerKey = (k, mKey, mName, qName, taskId) => {
+    if (!k?.id) return;
+    const fullK = { ...(knownKeyDetails.get(k.id) || {}), ...k };
+    const inferred = (mKey === "no-map" && keyPrimaryMap.has(k.id)) ? keyPrimaryMap.get(k.id) : null;
+    const effMapKey = inferred ? inferred.mapKey : mKey;
+    const effMapName = inferred ? inferred.mapName : mName;
+    if (scope !== "all" && effMapKey !== state.currentMapKey) return;
+
+    if (!keysMap.has(k.id)) keysMap.set(k.id, { ...fullK, quests: new Map(), maps: new Map() });
+    const entry = keysMap.get(k.id);
+    if (taskId) entry.quests.set(taskId, { taskId, name: qName, mapKey: effMapKey });
+    if (effMapKey) {
+      if (effMapKey !== "no-map") {
+        entry.maps.delete("no-map");
+        entry.maps.set(effMapKey, effMapName);
+      } else if (entry.maps.size === 0) {
+        entry.maps.set(effMapKey, effMapName);
+      }
+    }
+  };
+
+  const scanEntries = (scope === "all")
+    ? Object.entries(state.maps)
+    : [[state.currentMapKey, mapObj], ...(state.maps["no-map"] ? [["no-map", state.maps["no-map"]]] : [])];
+
+  for (const [mKey, mObj] of scanEntries) {
+    if (!mObj) continue;
+    const mName = tField(mObj, "name") || mKey;
+    const list = mObj.questObjectives || [];
+    list.forEach((obj, idx) => {
+      if (!state.selectedQuests.has(obj.taskId) || state.completedObjectives.has(getObjUid(mKey, obj, idx))) return;
+      const qName = tField(obj, "taskName") || obj.taskId;
+      for (const k of obj.neededKeys || []) registerKey(k, mKey, mName, qName, obj.taskId);
+      for (const lk of mObj.locks || []) {
+        const sameFloor = !obj.floor || !lk.floor || obj.floor === lk.floor;
+        if (lk.key?.id && sameFloor && Math.hypot(obj.px - lk.px, obj.py - lk.py) < 12) {
+          registerKey(lk.key, mKey, mName, qName, obj.taskId);
+        }
+      }
+      const objKey = mKey + "_" + (obj.objectiveId || (obj.taskId + "_" + obj.description_en));
+      if (!seen.has(objKey)) {
+        seen.add(objKey);
+        const reqItems = obj.requiredItems || [];
+        for (const it of reqItems) {
+          if (!it?.id) continue;
+          const isKeyItem = knownKeyDetails.has(it.id) || /\b(key|keycard|schlüssel|schluessel)\b/i.test((it.name_en || "") + " " + (it.name_de || ""));
+          if (isKeyItem) {
+            registerKey(it, mKey, mName, qName, obj.taskId);
+            continue;
+          }
+          if (mKey === "no-map" && scope !== "all") continue;
+          const cnt = it.count || 1;
+          if (!itemsMap.has(it.id)) itemsMap.set(it.id, { ...it, totalCount: 0, quests: new Map(), maps: new Map(), mapCounts: new Map() });
+          const itEntry = itemsMap.get(it.id);
+          itEntry.totalCount += cnt;
+          if (obj.taskId) {
+            const prevQ = itEntry.quests.get(obj.taskId);
+            itEntry.quests.set(obj.taskId, { taskId: obj.taskId, name: qName, mapKey: mKey, count: (prevQ?.count || 0) + cnt });
+          }
+          if (mKey) {
+            if (mKey !== "no-map") {
+              itEntry.maps.delete("no-map");
+              itEntry.maps.set(mKey, mName);
+            } else if (itEntry.maps.size === 0) {
+              itEntry.maps.set(mKey, mName);
+            }
+            itEntry.mapCounts.set(mKey, (itEntry.mapCounts.get(mKey) || 0) + cnt);
+          }
+        }
+        if (mKey === "no-map" && !(obj.neededKeys?.length) && !reqItems.length) {
+          const dLow = ((obj.description_en || "") + " " + (obj.description_de || "")).toLowerCase();
+          if (/\b(key|keycard|schlüssel|schluessel)\b/.test(dLow)) {
+            for (const cand of searchableKeys) {
+              const enN = (cand.name_en || "").toLowerCase();
+              const deN = (cand.name_de || "").toLowerCase();
+              if ((enN && dLow.includes(enN)) || (deN && deN.length >= 6 && dLow.includes(deN))) {
+                registerKey(cand, mKey, mName, qName, obj.taskId);
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+  return { keysMap, itemsMap };
+}
+
+async function focusKeySpawn(keyObj, idx = 0) {
+  const spawns = keyObj?.mapSpawns || [];
+  if (!spawns.length) return;
+  const safeIdx = ((idx % spawns.length) + spawns.length) % spawns.length;
+  state.keySpawnFocusIdx[keyObj.id] = safeIdx;
+  state.activeKeySpawns.add(keyObj.id);
+  savePrefs();
+
+  const sp = spawns[safeIdx];
+  if (sp.mapKey && sp.mapKey !== state.currentMapKey && state.maps[sp.mapKey]) {
+    await loadMap(sp.mapKey, true);
+  }
+  const mapObj = state.maps[state.currentMapKey];
+  if (sp.floor && state.currentFloor !== "ALL" && !isOnCurrentFloor(sp.floor)) {
+    const defFloor = mapObj?.defaultFloor || "Ground_Level";
+    const targetFl = (sp.floor === "Ground_Level" || sp.floor === "Ground_Floor") ? defFloor : sp.floor;
+    if ((mapObj?.floors || []).includes(targetFl) || targetFl === defFloor) selectFloor(targetFl);
+    else selectFloor("ALL");
+  } else {
+    renderPacklist(); renderMarkers();
+  }
+
+  const useSat = isSatActive(mapObj);
+  const px = useSat && sp.sat_px !== undefined ? sp.sat_px : sp.px;
+  const py = useSat && sp.sat_py !== undefined ? sp.sat_py : sp.py;
+  if (px !== undefined && py !== undefined && !isNaN(px) && !isNaN(py)) {
+    const rawVb = state.activeViewBox || "0 0 1000 1000";
+    const vb = rawVb.trim().split(/[\s,]+/).map(Number);
+    const vbX = vb.at(0) || 0, vbY = vb.at(1) || 0, vbW = vb.at(2) || 1000, vbH = vb.at(3) || 1000;
+    const stageW = els.mapStage.clientWidth || (window.innerWidth - 390);
+    const stageH = els.mapStage.clientHeight || window.innerHeight;
+    state.zoom = Math.max(state.zoom, 3.2);
+    state.panX = stageW * 0.5 - ((px - vbX) / vbW) * state.mapWidth * state.zoom;
+    state.panY = stageH * 0.5 - ((py - vbY) / vbH) * state.mapHeight * state.zoom;
+    applyTransform();
+  }
+}
+function appendKeySpawnNavigator(container, keyObj, onRefreshPopup) {
+  const spawns = keyObj?.mapSpawns || [];
+  if (!spawns.length) return;
+  const isDe = state.lang === "de";
+  const isActive = state.activeKeySpawns.has(keyObj.id);
+  const curIdx = state.keySpawnFocusIdx[keyObj.id] || 0;
+
+  const box = document.createElement("div");
+  box.style.cssText = "margin-top:10px;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:8px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;";
+
+  if (!isActive) {
+    const showBtn = document.createElement("button");
+    showBtn.className = "btn-small btn-accent";
+    showBtn.style.flex = "1";
+    showBtn.textContent = (isDe ? "🔑 Schlüssel-Spawns zeigen (" : "🔑 Show Key Spawns (") + spawns.length + ")";
+    showBtn.onclick = async () => { await focusKeySpawn(keyObj, 0); if (onRefreshPopup) onRefreshPopup(); };
+    box.appendChild(showBtn);
+  } else {
+    const prevBtn = document.createElement("button");
+    prevBtn.className = "btn-small"; prevBtn.style.cssText = "background:#1e293b;color:#f1f5f9;border:1px solid #334155;padding:4px 8px;";
+    prevBtn.textContent = "◀"; prevBtn.disabled = spawns.length <= 1;
+    prevBtn.onclick = async () => { await focusKeySpawn(keyObj, curIdx - 1); if (onRefreshPopup) onRefreshPopup(); };
+
+    const lbl = document.createElement("span");
+    const curSp = spawns[curIdx % spawns.length];
+    const mLbl = isDe ? (curSp.mapName_de || curSp.mapKey) : (curSp.mapName_en || curSp.mapKey);
+    lbl.style.cssText = "flex:1;text-align:center;font-size:0.78rem;font-weight:700;color:#4ade80;";
+    lbl.textContent = "Spawn " + ((curIdx % spawns.length) + 1) + " / " + spawns.length + " (" + mLbl + ")";
+
+    const nextBtn = document.createElement("button");
+    nextBtn.className = "btn-small"; nextBtn.style.cssText = "background:#1e293b;color:#f1f5f9;border:1px solid #334155;padding:4px 8px;";
+    nextBtn.textContent = "▶"; nextBtn.disabled = spawns.length <= 1;
+    nextBtn.onclick = async () => { await focusKeySpawn(keyObj, curIdx + 1); if (onRefreshPopup) onRefreshPopup(); };
+
+    const hideBtn = document.createElement("button");
+    hideBtn.className = "btn-small"; hideBtn.style.cssText = "width:100%;background:#3f1d24;color:#fda4af;border:1px solid #881337;margin-top:2px;";
+    hideBtn.textContent = isDe ? "✕ Schlüssel-Spawns ausblenden" : "✕ Hide Key Spawns";
+    hideBtn.onclick = () => { state.activeKeySpawns.delete(keyObj.id); savePrefs(); renderPacklist(); renderMarkers(); if (onRefreshPopup) onRefreshPopup(); };
+
+    box.appendChild(prevBtn); box.appendChild(lbl); box.appendChild(nextBtn); box.appendChild(hideBtn);
+  }
+  container.appendChild(box);
+}
+
+function getLocksForKey(keyId) {
+  const res = [];
+  if (!keyId) return res;
+  for (const [mKey, mObj] of Object.entries(state.maps)) {
+    if (mKey === "no-map" || !mObj) continue;
+    for (const lk of mObj.locks || []) {
+      if (lk.key?.id === keyId) res.push({ ...lk, mapKey: mKey, mapName_de: mObj.name_de || mKey, mapName_en: mObj.name_en || mKey });
+    }
+  }
+  return res;
+}
+
+async function focusKeyLock(keyObj, idx = 0) {
+  const locks = getLocksForKey(keyObj?.id);
+  if (!locks.length) return;
+  const safeIdx = ((idx % locks.length) + locks.length) % locks.length;
+  state.keyLockFocusIdx[keyObj.id] = safeIdx;
+  if (els.showAllLocks && !els.showAllLocks.checked) { els.showAllLocks.checked = true; savePrefs(); }
+
+  const lk = locks[safeIdx];
+  if (lk.mapKey && lk.mapKey !== state.currentMapKey && state.maps[lk.mapKey]) await loadMap(lk.mapKey, true);
+  const mapObj = state.maps[state.currentMapKey];
+  if (lk.floor && state.currentFloor !== "ALL" && !isOnCurrentFloor(lk.floor)) {
+    const defFloor = mapObj?.defaultFloor || "Ground_Level";
+    const targetFl = (lk.floor === "Ground_Level" || lk.floor === "Ground_Floor") ? defFloor : lk.floor;
+    if ((mapObj?.floors || []).includes(targetFl) || targetFl === defFloor) selectFloor(targetFl);
+    else selectFloor("ALL");
+  } else {
+    renderMarkers();
+  }
+
+  const useSat = isSatActive(mapObj);
+  const px = useSat && lk.sat_px !== undefined ? lk.sat_px : lk.px;
+  const py = useSat && lk.sat_py !== undefined ? lk.sat_py : lk.py;
+  if (px !== undefined && py !== undefined && !isNaN(px) && !isNaN(py)) {
+    const rawVb = state.activeViewBox || "0 0 1000 1000";
+    const vb = rawVb.trim().split(/[\s,]+/).map(Number);
+    const vbX = vb.at(0) || 0, vbY = vb.at(1) || 0, vbW = vb.at(2) || 1000, vbH = vb.at(3) || 1000;
+    const stageW = els.mapStage.clientWidth || (window.innerWidth - 390);
+    const stageH = els.mapStage.clientHeight || window.innerHeight;
+    state.zoom = Math.max(state.zoom, 3.2);
+    state.panX = stageW * 0.5 - ((px - vbX) / vbW) * state.mapWidth * state.zoom;
+    state.panY = stageH * 0.5 - ((py - vbY) / vbH) * state.mapHeight * state.zoom;
+    applyTransform();
+  }
+}
+
+function appendKeyLockNavigator(container, keyObj, onRefreshPopup) {
+  const locks = getLocksForKey(keyObj?.id);
+  if (!locks.length) return;
+  const isDe = state.lang === "de";
+  const curIdx = state.keyLockFocusIdx[keyObj.id] ?? -1;
+
+  const box = document.createElement("div");
+  box.style.cssText = "margin-top:8px;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:8px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;";
+
+  if (curIdx < 0) {
+    const showBtn = document.createElement("button");
+    showBtn.className = "btn-small"; showBtn.style.cssText = "flex:1;background:#1e293b;color:#facc15;border:1px solid #854d0e;";
+    showBtn.textContent = (isDe ? "🚪 Passende Tür(en) zeigen (" : "🚪 Show Matching Door(s) (") + locks.length + ")";
+    showBtn.onclick = async () => { await focusKeyLock(keyObj, 0); if (onRefreshPopup) onRefreshPopup(); };
+    box.appendChild(showBtn);
+  } else {
+    const prevBtn = document.createElement("button");
+    prevBtn.className = "btn-small"; prevBtn.style.cssText = "background:#1e293b;color:#f1f5f9;border:1px solid #334155;padding:4px 8px;";
+    prevBtn.textContent = "◀"; prevBtn.disabled = locks.length <= 1;
+    prevBtn.onclick = async () => { await focusKeyLock(keyObj, curIdx - 1); if (onRefreshPopup) onRefreshPopup(); };
+
+    const lbl = document.createElement("span");
+    const curLk = locks[curIdx % locks.length];
+    const mLbl = isDe ? curLk.mapName_de : curLk.mapName_en;
+    lbl.style.cssText = "flex:1;text-align:center;font-size:0.78rem;font-weight:700;color:#facc15;";
+    lbl.textContent = (isDe ? "Tür " : "Door ") + ((curIdx % locks.length) + 1) + " / " + locks.length + " (" + mLbl + ")";
+
+    const nextBtn = document.createElement("button");
+    nextBtn.className = "btn-small"; nextBtn.style.cssText = "background:#1e293b;color:#f1f5f9;border:1px solid #334155;padding:4px 8px;";
+    nextBtn.textContent = "▶"; nextBtn.disabled = locks.length <= 1;
+    nextBtn.onclick = async () => { await focusKeyLock(keyObj, curIdx + 1); if (onRefreshPopup) onRefreshPopup(); };
+
+    box.appendChild(prevBtn); box.appendChild(lbl); box.appendChild(nextBtn);
+  }
+  container.appendChild(box);
+}
+function openKeySourceDetail(keyObj) {
+  if (!keyObj) return;
+  const isDe = state.lang === "de";
+  const lines = [];
+  if (keyObj.avg24hPrice) lines.push((isDe ? "💰 Flohmarkt (24h Ø): ~" : "💰 Flea Market (24h avg): ~") + keyObj.avg24hPrice.toLocaleString() + " ₽");
+  if (keyObj.traders?.length) lines.push((isDe ? "\n🏪 Händler:\n• " : "\n🏪 Traders:\n• ") + keyObj.traders.join("\n• "));
+  if (keyObj.questRewards?.length) {
+    const rw = [...new Set(keyObj.questRewards.map(q => isDe ? (q.de || q.en) : (q.en || q.de)))];
+    lines.push((isDe ? "\n🎁 Quest-Belohnung:\n• " : "\n🎁 Quest Reward:\n• ") + rw.join("\n• "));
+  }
+  const spawns = keyObj.mapSpawns || [];
+  if (spawns.length) {
+    const byMap = new Map();
+    for (const sp of spawns) {
+      const lbl = isDe ? (sp.mapName_de || sp.mapKey) : (sp.mapName_en || sp.mapKey);
+      byMap.set(sp.mapKey, { label: lbl, count: (byMap.get(sp.mapKey)?.count || 0) + 1 });
+    }
+    lines.push((isDe ? "\n📍 Feste Karten-Spawns:\n" : "\n📍 Fixed Map Spawns:\n") + [...byMap.values()].map(g => "• " + g.label + " (" + g.count + "x Spawn)").join("\n"));
+  } else {
+    lines.push(isDe ? "\n📍 Feste Karten-Spawns:\n• Keine festen Spawns (Jacken / Aktenschränke / Scav-Taschen)" : "\n📍 Fixed Map Spawns:\n• No fixed spawns (Jackets / Filing Cabinets / Scav Bags)");
+  }
+
+  showDetails(isDe ? "Schlüssel-Fundort" : "Key Location", tField(keyObj, "name") || keyObj.id, lines.join("\n"));
+  appendKeySpawnNavigator(els.detailContent, keyObj, () => openKeySourceDetail(keyObj));
+  appendKeyLockNavigator(els.detailContent, keyObj, () => openKeySourceDetail(keyObj));
+
+  const qList = keyObj.quests ? [...keyObj.quests.values()] : [];
+  if (qList.length) {
+    const qBox = document.createElement("div");
+    qBox.style.cssText = "margin-top:12px;padding-top:10px;border-top:1px solid #1e293b;display:flex;flex-direction:column;gap:6px;";
+    qBox.innerHTML = '<div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;color:#38bdf8;font-weight:700;">' + (isDe ? "📖 Benötigt für Quest:" : "📖 Required for Quest:") + '</div>';
+    for (const qRef of qList) {
+      const qBtn = document.createElement("button");
+      qBtn.className = "btn-small"; qBtn.style.cssText = "text-align:left;background:#0f172a;color:#f1f5f9;border:1px solid #334155;padding:6px 10px;";
+      qBtn.textContent = "➔ " + qRef.name;
+      qBtn.onclick = () => { const dQ = findQuestForDossier(qRef.taskId, qRef.mapKey); if (dQ && typeof openQuestDossierModal === "function") openQuestDossierModal(dQ); };
+      qBox.appendChild(qBtn);
+    }
+    els.detailContent.appendChild(qBox);
+  }
+  if (keyObj.wikiLink) {
+    const a = document.createElement("a"); a.href = keyObj.wikiLink; a.target = "_blank"; a.rel = "noopener";
+    a.textContent = isDe ? "🔗 Tarkov Wiki öffnen" : "🔗 Open Tarkov Wiki"; a.style.cssText = "display:inline-block;margin-top:10px;color:#38bdf8;font-size:0.8rem;";
+    els.detailContent.appendChild(a);
+  }
+}
+
+function openItemQuestsDetail(it) {
+  const isDe = state.lang === "de";
+  const qList = [...(it.quests?.values() || [])];
+  if (!qList.length) return;
+  if (qList.length === 1) {
+    const qRef = qList.at(0);
+    const dossierQ = findQuestForDossier(qRef.taskId, qRef.mapKey);
+    if (dossierQ && typeof openQuestDossierModal === "function") openQuestDossierModal(dossierQ);
+    return;
+  }
+  const lines = qList.map(q => "• " + (q.count > 1 ? q.count + "x " : "") + q.name).join("\n");
+  showDetails(isDe ? "Benötigt für mehrere Quests" : "Required for Multiple Quests", it.totalCount + "x " + (tField(it, "name") || it.id), lines);
+  const qBox = document.createElement("div");
+  qBox.style.cssText = "margin-top:12px;padding-top:10px;border-top:1px solid #1e293b;display:flex;flex-direction:column;gap:6px;";
+  for (const qRef of qList) {
+    const qBtn = document.createElement("button");
+    qBtn.className = "btn-small"; qBtn.style.cssText = "text-align:left;background:#0f172a;color:#f1f5f9;border:1px solid #334155;padding:6px 10px;";
+    qBtn.textContent = "📖 " + (qRef.count > 1 ? qRef.count + "x • " : "") + qRef.name;
+    qBtn.onclick = () => { const dQ = findQuestForDossier(qRef.taskId, qRef.mapKey); if (dQ && typeof openQuestDossierModal === "function") openQuestDossierModal(dQ); };
+    qBox.appendChild(qBtn);
+  }
+  els.detailContent.appendChild(qBox);
+}
+
+function ensurePacklistControls() {
+  if (!els.packlistHud) return;
+  const body = els.neededKeysList?.parentElement;
+  if (!body) return;
+  let bar = document.getElementById("packlistControlsBar");
+  if (!bar) {
+    const itemHeader = els.neededItemsList?.previousElementSibling, keyHeader = els.neededKeysList?.previousElementSibling;
+    if (itemHeader && keyHeader && els.neededItemsList) { body.insertBefore(itemHeader, keyHeader); body.insertBefore(els.neededItemsList, keyHeader); }
+    bar = document.createElement("div");
+    bar.id = "packlistControlsBar";
+    bar.style.cssText = "padding:8px 10px;border-bottom:1px solid #1e293b;background:#0b0e14;display:flex;flex-direction:column;gap:6px;";
+    bar.onclick = (e) => e.stopPropagation();
+
+    const inp = document.createElement("input");
+    inp.id = "packSearchInput";
+    inp.type = "text";
+    inp.value = state.packSearch;
+    inp.style.cssText = "width:100%;box-sizing:border-box;background:#111827;border:1px solid #334155;color:#f1f5f9;border-radius:6px;padding:5px 8px;font-size:0.78rem;";
+    inp.oninput = () => { state.packSearch = inp.value.trim().toLowerCase(); renderPacklist(); };
+
+    const row = document.createElement("div"); row.style.cssText = "display:flex;gap:4px;";
+    const scopeBtn = document.createElement("button"); scopeBtn.id = "packScopeToggleBtn"; scopeBtn.className = "btn-small";
+    scopeBtn.style.cssText = "flex:1;font-size:0.72rem;padding:4px 6px;background:#1e293b;border:1px solid #334155;color:#cbd5e1;";
+    scopeBtn.onclick = () => { state.packMapScope = state.packMapScope === "current" ? "all" : "current"; localStorage.setItem("tq_pack_scope", state.packMapScope); renderPacklist(); };
+
+    const groupBtn = document.createElement("button"); groupBtn.id = "packGroupToggleBtn"; groupBtn.className = "btn-small";
+    groupBtn.style.cssText = "flex:1;font-size:0.72rem;padding:4px 6px;background:#1e293b;border:1px solid #334155;color:#38bdf8;";
+    groupBtn.onclick = () => { state.packGroupBy = state.packGroupBy === "map" ? "quest" : "map"; localStorage.setItem("tq_pack_group", state.packGroupBy); renderPacklist(); };
+
+    row.appendChild(scopeBtn); row.appendChild(groupBtn);
+    bar.appendChild(inp); bar.appendChild(row);
+    body.insertBefore(bar, body.firstChild);
+  }
+  const inpEl = document.getElementById("packSearchInput");
+  if (inpEl) inpEl.placeholder = state.lang === "de" ? "🔍 Item / Schlüssel / Quest suchen..." : "🔍 Filter item / key / quest...";
+}
+
+function renderGroupedPackEntries(container, entries, type, renderChipFn) {
+  container.innerHTML = "";
+  const q = state.packSearch;
+  const filtered = entries.filter(e => {
+    if (!q) return true;
+    return (tField(e, "name") || e.id || "").toLowerCase().includes(q)
+      || [...(e.quests?.values() || [])].some(qr => (qr.name || "").toLowerCase().includes(q))
+      || [...(e.maps?.values() || [])].some(mn => (mn || "").toLowerCase().includes(q));
+  });
+  if (!filtered.length) {
+    container.innerHTML = '<span class="muted">' + (type === "key" ? (state.lang === "de" ? "Keine Schlüssel nötig." : "No keys required.") : (state.lang === "de" ? "Keine Marker oder Items nötig." : "No markers or items required.")) + '</span>';
+    return;
+  }
+  const groups = new Map();
+  for (const item of filtered) {
+    if (state.packGroupBy === "quest") {
+      for (const qr of item.quests?.values() || []) {
+        if (!groups.has(qr.taskId)) groups.set(qr.taskId, { title: qr.name, taskId: qr.taskId, mapKey: qr.mapKey, items: [] });
+        groups.get(qr.taskId).items.push(item);
+      }
+    } else {
+      for (const [mk, mName] of item.maps?.entries() || []) {
+        if (!groups.has(mk)) groups.set(mk, { title: mName, items: [] });
+        groups.get(mk).items.push(item);
+      }
+    }
+  }
+  for (const [gKey, grp] of [...groups.entries()].sort((a, b) => a.at(1).title.localeCompare(b.at(1).title))) {
+    const colId = type + "::" + state.packGroupBy + "::" + gKey, isCollapsed = state.packCollapsedGroups.has(colId);
+    const box = document.createElement("div");
+    box.style.cssText = "width:100%;margin-bottom:6px;border:1px solid #1e293b;border-radius:7px;background:#0b0e14;overflow:hidden;";
+    const hdr = document.createElement("div");
+    hdr.style.cssText = "padding:5px 8px;background:#151c28;display:flex;justify-content:space-between;align-items:center;cursor:pointer;font-size:0.75rem;font-weight:700;color:#cbd5e1;";
+    hdr.innerHTML = '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + (isCollapsed ? "▸ " : "▾ ") + grp.title + '</span><span style="color:#38bdf8;margin-left:6px;">' + grp.items.length + '</span>';
+    hdr.onclick = () => { if (state.packCollapsedGroups.has(colId)) state.packCollapsedGroups.delete(colId); else state.packCollapsedGroups.add(colId); renderPacklist(); };
+    box.appendChild(hdr);
+    if (!isCollapsed) {
+      const listDiv = document.createElement("div"); listDiv.style.cssText = "padding:5px;display:flex;flex-direction:column;gap:4px;";
+      for (const it of grp.items) listDiv.appendChild(renderChipFn(it, gKey));
+      box.appendChild(listDiv);
+    }
+    container.appendChild(box);
+  }
+}
+function renderPacklist() {
+  const mapObj = state.maps[state.currentMapKey];
+  if (!mapObj) return;
+  const isDe = state.lang === "de";
+  ensurePacklistControls();
+
+  const scopeBtn = document.getElementById("packScopeToggleBtn"), groupBtn = document.getElementById("packGroupToggleBtn");
+  if (scopeBtn) { const isNoMap = state.currentMapKey === "no-map"; scopeBtn.disabled = isNoMap; scopeBtn.textContent = (isNoMap || state.packMapScope === "all") ? (isDe ? "🌐 Alle Maps" : "🌐 All Maps") : (isDe ? "📍 Nur diese Map" : "📍 This Map"); }
+  if (groupBtn) groupBtn.textContent = state.packGroupBy === "quest" ? (isDe ? "📋 Nach Quest" : "📋 By Quest") : (isDe ? "🗺️ Nach Karte" : "🗺️ By Map");
+
+  const { keysMap, itemsMap } = collectPacklistForSelectedQuests(mapObj);
+  els.keyCount.textContent = keysMap.size;
+  if (els.itemCount) els.itemCount.textContent = itemsMap.size;
+  if (els.packlistTotalCount) els.packlistTotalCount.textContent = keysMap.size + itemsMap.size;
+
+  const allBtn = document.getElementById("toggleAllKeySpawnsBtn");
+  if (allBtn) {
+    allBtn.style.display = keysMap.size === 0 ? "none" : "";
+    if (keysMap.size > 0) {
+      const allActive = [...keysMap.keys()].every(kid => state.activeKeySpawns.has(kid));
+      allBtn.textContent = allActive ? (isDe ? "Alle aus" : "All off") : (isDe ? "Alle an" : "All on");
+      allBtn.onclick = () => {
+        if (allActive) for (const kid of keysMap.keys()) state.activeKeySpawns.delete(kid);
+        else for (const kid of keysMap.keys()) state.activeKeySpawns.add(kid);
+        savePrefs(); renderPacklist(); renderMarkers();
+      };
+    }
+  }
+
+  if (els.neededItemsList) {
+    renderGroupedPackEntries(els.neededItemsList, [...itemsMap.values()], "item", (it, gKey) => {
+      const chip = document.createElement("div"); chip.className = "key-chip"; chip.style.cssText = "cursor:pointer;margin:0;width:100%;box-sizing:border-box;";
+      const cnt = (state.packGroupBy === "quest" && gKey && it.quests?.has(gKey)) ? it.quests.get(gKey).count : ((state.packGroupBy === "map" && gKey && it.mapCounts?.has(gKey)) ? it.mapCounts.get(gKey) : it.totalCount);
+      const qList = [...(it.quests?.values() || [])];
+      chip.title = qList.map(q => q.count + "x " + q.name).join(" | ");
+      chip.innerHTML = (it.iconLink ? '<img src="' + it.iconLink + '" alt="">' : "📦") + '<span style="flex:1;">' + (cnt > 1 ? "<strong>" + cnt + "x</strong> " : "") + (tField(it, "name") || it.id) + "</span>" + (qList.length ? '<span style="font-size:0.7rem;color:#38bdf8;">📖' + (qList.length > 1 ? " (" + qList.length + ")" : "") + "</span>" : "");
+      chip.onclick = () => openItemQuestsDetail(it);
+      return chip;
+    });
+  }
+
+  renderGroupedPackEntries(els.neededKeysList, [...keysMap.values()], "key", (k) => {
+    const chip = document.createElement("div"); chip.className = "key-chip"; chip.style.cssText = "cursor:pointer;margin:0;width:100%;box-sizing:border-box;";
+    const chk = document.createElement("input"); chk.type = "checkbox"; chk.checked = state.activeKeySpawns.has(k.id); chk.style.accentColor = "#22c55e";
+    chk.onclick = (e) => { e.stopPropagation(); if (chk.checked) state.activeKeySpawns.add(k.id); else state.activeKeySpawns.delete(k.id); savePrefs(); renderMarkers(); };
+    const span = document.createElement("span"); span.style.cssText = "display:flex;align-items:center;gap:6px;flex:1;min-width:0;";
+    const priceTxt = k.avg24hPrice ? Math.round(k.avg24hPrice / 1000) + "k ₽" : "";
+    span.innerHTML = (k.iconLink ? '<img src="' + k.iconLink + '" alt="">' : "🔑") + '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">' + (tField(k, "name") || k.id) + '</span><span class="key-price">' + priceTxt + "</span>";
+    chip.onclick = () => openKeySourceDetail(k);
+    chip.appendChild(chk); chip.appendChild(span);
+    return chip;
+  });
+
+  let manualBox = document.getElementById("manualKeySpawnsSection");
+  if (!manualBox && els.neededKeysList?.parentElement) {
+    manualBox = document.createElement("div"); manualBox.id = "manualKeySpawnsSection";
+    manualBox.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid #1e293b;";
+    els.neededKeysList.parentElement.appendChild(manualBox);
+  }
+  if (manualBox) {
+    const allKeysLookup = new Map([...keysMap, ...state.trackedKeys]);
+    for (const m of Object.values(state.maps)) {
+      for (const obj of m.questObjectives || []) for (const k of obj.neededKeys || []) if (k?.id) allKeysLookup.set(k.id, { ...k, ...allKeysLookup.get(k.id) });
+      for (const lk of m.locks || []) if (lk.key?.id && !allKeysLookup.has(lk.key.id)) allKeysLookup.set(lk.key.id, lk.key);
+    }
+    const manualIds = [...state.activeKeySpawns].filter(kid => !keysMap.has(kid) && allKeysLookup.has(kid));
+    if (!manualIds.length) { manualBox.style.display = "none"; manualBox.innerHTML = ""; }
+    else {
+      manualBox.style.display = "";
+      manualBox.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;font-size:0.75rem;font-weight:700;color:#4ade80;margin-bottom:5px;padding:0 2px;"><span>' + (isDe ? "🗝️ Eingeblendete Spawns (" : "🗝️ Shown Spawns (") + manualIds.length + ')</span><button type="button" id="clearManualSpawnsBtn" class="btn-small" style="padding:1px 6px;font-size:0.68rem;background:#3f1d24;color:#fda4af;border:1px solid #881337;">' + (isDe ? "Alle aus" : "All off") + '</button></div><div id="manualKeySpawnsList" style="display:flex;flex-direction:column;gap:4px;"></div>';
+      document.getElementById("clearManualSpawnsBtn").onclick = () => { for (const kid of manualIds) state.activeKeySpawns.delete(kid); savePrefs(); renderPacklist(); renderMarkers(); };
+      const mList = document.getElementById("manualKeySpawnsList");
+      for (const kid of manualIds) {
+        const k = allKeysLookup.get(kid);
+        const chip = document.createElement("div"); chip.className = "key-chip"; chip.style.cssText = "cursor:pointer;margin:0;width:100%;box-sizing:border-box;";
+        const chk = document.createElement("input"); chk.type = "checkbox"; chk.checked = true; chk.style.accentColor = "#22c55e";
+        chk.onclick = (e) => { e.stopPropagation(); state.activeKeySpawns.delete(kid); savePrefs(); renderPacklist(); renderMarkers(); };
+        const span = document.createElement("span"); span.style.cssText = "display:flex;align-items:center;gap:6px;flex:1;min-width:0;";
+        span.innerHTML = (k.iconLink ? '<img src="' + k.iconLink + '" alt="">' : "🗝️") + '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">' + (tField(k, "name") || k.id) + '</span>';
+        chip.onclick = () => openKeySourceDetail(k);
+        chip.appendChild(chk); chip.appendChild(span);
+        mList.appendChild(chip);
+      }
+    }
+  }
+}
+
+function isOnCurrentFloor(floor) {
+  if (!state.currentFloor || state.currentFloor === "ALL" || !floor) return true;
+  const defFloor = state.maps[state.currentMapKey]?.defaultFloor || "Ground_Level";
+  return ((floor === "Ground_Level" || floor === "Ground_Floor") ? defFloor : floor) === state.currentFloor;
+}
+
+function makeShieldSvg(bg, border) {
+  return '<svg viewBox="0 0 24 26" width="18" height="20"><path d="M3 2h18v12c0 5-9 10-9 10S3 19 3 14V2z" fill="' + bg + '" stroke="' + border + '" stroke-width="2"/><circle cx="13.5" cy="6.5" r="1.7" fill="#0b0e14"/><path d="M12.5 9.2l-2.8 2.2-2.2-.5M12.5 9.2l2.3 1.8 2.2-.4M11.8 12.2l-1.5 3.6-2.5 1.8M12.6 12.8l2.2 2.4-.6 3.4" stroke="#0b0e14" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
+}
+
+const MAP_ICON_SVGS = {
+  extract_pmc: makeShieldSvg("#16a34a", "#4ade80"),
+  extract_scav: makeShieldSvg("#d97706", "#fbbf24"),
+  extract_shared: makeShieldSvg("#0891b2", "#22d3ee"),
+  transit: makeShieldSvg("#dc2626", "#f87171")
+};
+
+function getExtractMeta(faction) {
+  const f = (faction || "").toLowerCase();
+  if (f === "pmc") return { iconUrl: MAP_ICON_SVGS.extract_pmc, color: "#4ade80" };
+  if (f === "scav") return { iconUrl: MAP_ICON_SVGS.extract_scav, color: "#fbbf24" };
+  return { iconUrl: MAP_ICON_SVGS.extract_shared, color: "#22d3ee" };
+}
+function renderMarkers() {
+  const mapObj = state.maps[state.currentMapKey];
+  if (!mapObj) return;
+  const isDe = state.lang === "de";
+  let layer = document.getElementById("htmlMarkerLayer");
+  if (!layer) {
+    layer = document.createElement("div"); layer.id = "htmlMarkerLayer";
+    layer.style.cssText = "position:absolute;inset:0;z-index:999;pointer-events:none;overflow:hidden;";
+    els.mapStage.appendChild(layer);
+  }
+  layer.innerHTML = "";
+
+  const useSat = isSatActive(mapObj);
+  const rawVb = state.activeViewBox || (useSat ? mapObj.satViewBox : mapObj.viewBox) || "0 0 1000 1000";
+  const vb = rawVb.trim().split(/[\s,]+/).map(Number);
+  const vbX = vb.at(0) || 0, vbY = vb.at(1) || 0, vbW = vb.at(2) || 1000, vbH = vb.at(3) || 1000;
+  layer.dataset.vbx = vbX; layer.dataset.vby = vbY; layer.dataset.vbw = vbW; layer.dataset.vbh = vbH;
+  const pinClusters = new Map();
+
+  function addPin(obj, color, labelText, isLarge, onClick, images = [], iconUrl = null, slides = [], detailTitle = "", detailBody = "") {
+    const px = useSat && obj.sat_px !== undefined ? obj.sat_px : obj.px;
+    const py = useSat && obj.sat_py !== undefined ? obj.sat_py : obj.py;
+    if (px === undefined || py === undefined || isNaN(px) || isNaN(py)) return;
+    const isBp = detailTitle.startsWith("BP-Docs:");
+    const gridMul = useSat ? 4 : 1;
+	const ck = (isBp ? "bp_" : "") + Math.round(px * gridMul) + "_" + Math.round(py * gridMul);
+    if (!pinClusters.has(ck)) pinClusters.set(ck, { px, py, color, iconUrl, isLarge, items: [] });
+    const c = pinClusters.get(ck);
+    if (isLarge) { c.isLarge = true; c.color = color; }
+    if (iconUrl && !c.iconUrl) c.iconUrl = iconUrl;
+    c.items.push({ color, iconUrl, labelText, onClick, images, slides, detailTitle, detailBody });
+  }
+
+  const { keysMap: neededKeysMap } = collectPacklistForSelectedQuests(mapObj);
+  if (els.showSpawns.checked) {
+    for (const sp of mapObj.spawns || []) {
+      if (isOnCurrentFloor(sp.floor)) {
+        const sideTxt = (isDe ? "Seiten: " : "Sides: ") + (sp.sides || []).join(", ");
+        addPin(sp, "#f97316", "", false, () => showDetails("Spawn", sp.zoneName || "Spawn", sideTxt), [], null, [], "Spawn: " + (sp.zoneName || "Spawn"), sideTxt);
+      }
+    }
+  }
+  if (els.showBosses.checked) {
+    const spawnsByZone = new Map((mapObj.spawns || []).filter(sp => sp.zoneName).map(sp => [sp.zoneName.toLowerCase(), sp]));
+    const IGNORED = new Set(["assault", "marksman", "cursedassault", "pmcbot", "exusec", "gifter", "crazyscav", "pmcbear", "pmcusec", "infectedtagilla"]);
+    const grouped = new Map();
+    for (const b of mapObj.bosses || []) {
+      if (!b.mob || IGNORED.has(b.mob.toLowerCase())) continue;
+      const dName = MOB_BOSS_NAMES[b.mob] || b.mob.replace(/^boss/i, "");
+      const pct = b.spawnChance ? Math.round(b.spawnChance * 100) + "%" : "";
+      for (const loc of b.resolvedLocations || b.spawnLocations || []) {
+        const zRaw = loc.name || loc.spawnKey || "";
+        const pt = (loc.px !== undefined && loc.py !== undefined) ? loc : spawnsByZone.get(zRaw.toLowerCase());
+        if (pt && isOnCurrentFloor(pt.floor)) {
+          const bPx = useSat && pt.sat_px !== undefined ? pt.sat_px : pt.px;
+          const bPy = useSat && pt.sat_py !== undefined ? pt.sat_py : pt.py;
+          const ck = Math.round(bPx) + "_" + Math.round(bPy);
+          if (!grouped.has(ck)) grouped.set(ck, { point: pt, floor: pt.floor, zone: zRaw, entries: [] });
+          grouped.get(ck).entries.push({ label: pct ? dName + " (" + pct + ")" : dName, detail: "• " + dName + " (" + (pct || "?") + ")" });
+        }
+      }
+    }
+    for (const g of grouped.values()) {
+      const titleTxt = g.entries.map(e => e.label).join(", ");
+      const bodyTxt = "Spawn-Zone: " + g.zone + (isDe ? "\nStockwerk: " : "\nFloor: ") + formatFloorName(g.floor) + "\n\n" + g.entries.map(e => e.detail).join("\n");
+      addPin(g.point, "#ef4444", "☠ " + g.entries.map(e => e.label).join(" / "), true, () => showDetails(isDe ? "Bosse in dieser Zone" : "Bosses in This Zone", titleTxt, bodyTxt), [], null, [], (isDe ? "Bosse: " : "Bosses: ") + titleTxt, bodyTxt);
+    }
+  }
+
+  const allKeys = new Map([...neededKeysMap, ...state.trackedKeys]);
+  for (const m of Object.values(state.maps)) {
+    for (const obj of m.questObjectives || []) {
+      for (const k of obj.neededKeys || []) if (k?.id) allKeys.set(k.id, { ...k, ...allKeys.get(k.id) });
+    }
+  }
+
+  for (const lk of mapObj.locks || []) {
+    if (!isOnCurrentFloor(lk.floor)) continue;
+    const fullKey = lk.key?.id ? (allKeys.get(lk.key.id) || lk.key) : null;
+    const isQuestKey = fullKey && neededKeysMap.has(fullKey.id);
+    if (!els.showAllLocks.checked && !(els.showQuestKeys.checked && isQuestKey)) continue;
+    const lbl = isQuestKey ? "🔑 " + (tField(fullKey, "shortName") || tField(fullKey, "name")) : "";
+    const kName = fullKey ? tField(fullKey, "name") : (isDe ? "Unbekannter Schlüssel" : "Unknown Key");
+    const priceLine = fullKey?.avg24hPrice ? (isDe ? "Flohmarkt: ~" : "Flea Market: ~") + fullKey.avg24hPrice.toLocaleString() + " ₽\n" : "";
+    const lockBody = priceLine + (isDe ? "Stockwerk: " : "Floor: ") + formatFloorName(lk.floor);
+    const lockTag = isDe ? "Schlüsseltür" : "Locked Door";
+    const openLockPopup = () => {
+      showDetails(lockTag, kName, lockBody);
+      if (fullKey) appendKeySpawnNavigator(els.detailContent, fullKey, openLockPopup);
+    };
+    addPin(lk, isQuestKey ? "#facc15" : "#a855f7", lbl, isQuestKey, openLockPopup, [], null, [], lockTag + ": " + kName, lockBody);
+  }
+
+  if (state.activeKeySpawns.size > 0) {
+    for (const kid of state.activeKeySpawns) {
+      const kObj = allKeys.get(kid);
+      if (!kObj) continue;
+      for (const sp of kObj.mapSpawns || []) {
+        if (sp.mapKey === state.currentMapKey && (!useSat || sp.sat_px !== undefined) && isOnCurrentFloor(sp.floor)) {
+          const fullKeyName = tField(kObj, "name") || kObj.id;
+          const spLbl = (isDe ? "🗝️ Fundort: " : "🗝️ Spawn: ") + (tField(kObj, "shortName") || fullKeyName);
+          addPin(sp, "#22c55e", spLbl, true, () => openKeySourceDetail(kObj), [], null, [], (isDe ? "Schlüssel-Fundort: " : "Key Spawn: ") + fullKeyName, (isDe ? "Stockwerk: " : "Floor: ") + formatFloorName(sp.floor));
+        }
+      }
+    }
+  }
+  if (els.showExtracts.checked) {
+    for (const ext of mapObj.extracts || []) {
+      const fNorm = (ext.faction || "").toLowerCase();
+      if (isOnCurrentFloor(ext.floor) && (state.faction === "all" || !fNorm || fNorm === "shared" || fNorm === state.faction.toLowerCase())) {
+        const meta = getExtractMeta(ext.faction);
+        const tag = "Extract (" + (ext.faction || "Shared").toUpperCase() + ")";
+        const extName = tField(ext, "name");
+        const reqTxt = tField(ext, "requirements");
+     const tipTxt = tField(ext, "tip");
+     const extBody = (isDe ? "Fraktion: " : "Faction: ") + ext.faction
+       + (isDe ? "\nStockwerk: " : "\nFloor: ") + formatFloorName(ext.floor)
+       + (reqTxt ? (isDe ? "\n⚠️ Voraussetzung: " : "\n⚠️ Requirement: ") + reqTxt : "")
+       + (tipTxt ? (isDe ? "\n💡 Hinweis: " : "\n💡 Tip: ") + tipTxt : "");
+        addPin(ext, meta.color, extName, false, () => showDetails(tag, extName, extBody), [], meta.iconUrl, [], tag + ": " + extName, extBody);
+      }
+    }
+  }
+
+  if (els.showTransits?.checked) {
+    for (const tr of mapObj.transits || []) {
+      if (isOnCurrentFloor(tr.floor)) {
+        const descLine = tField(tr, "description") ? tField(tr, "description") + "\n" : "";
+        const trName = tField(tr, "name");
+        const trBody = descLine + (isDe ? "Stockwerk: " : "Floor: ") + formatFloorName(tr.floor);
+        const trTag = isDe ? "Transit (Kartenwechsel)" : "Transit (Map Transfer)";
+        addPin(tr, "#f87171", trName, false, () => showDetails(trTag, trName, trBody), [], MAP_ICON_SVGS.transit, [], "Transit: " + trName, trBody);
+      }
+    }
+  }
+
+  if (els.showBpDocs?.checked) {
+    for (const spot of mapObj.bpDocs || []) {
+      if (isOnCurrentFloor(spot.floor)) {
+        const docs = (spot.docs || []).map(d => tField(d, "name") || d.id);
+        const title = docs.length === 1 ? docs.at(0) : (isDe ? "BP-Dokumente (" : "BP Documents (") + docs.length + ")";
+        const lbl = docs.length === 1 ? "📄 " + docs.at(0) : "📄 BP-Docs (" + docs.length + ")";
+        const slides = (spot.wikiImages || []).map(src => {
+          const info = spot.imgDescriptions?.[src];
+          const desc = info ? (isDe ? info.de : (info.raw || info.de)) : "";
+          return { src, caption: desc || docs.join(", ") + " • " + formatFloorName(spot.floor) };
+        });
+        addPin(spot, "#f472b6", lbl, true, () => {
+          if (slides.length > 0) openImageLightbox(title, slides, 0);
+          else showDetails(isDe ? "Battlepass-Dokumente" : "Battlepass Documents", isDe ? "Möglicher Fundort" : "Possible Spawn Location", docs.map(n => "• " + n).join("\n") + (isDe ? "\n\nStockwerk: " : "\n\nFloor: ") + formatFloorName(spot.floor));
+        }, spot.wikiImages || [], null, slides, "BP-Docs: " + title, (isDe ? "Stockwerk: " : "Floor: ") + formatFloorName(spot.floor));
+      }
+    }
+  }
+
+  const allQuestObjs = mapObj.questObjectives || [];
+  const taskUidsMap = new Map();
+  allQuestObjs.forEach((o, i) => {
+    if (!o.taskId) return;
+    if (!taskUidsMap.has(o.taskId)) taskUidsMap.set(o.taskId, []);
+    taskUidsMap.get(o.taskId).push(getObjUid(state.currentMapKey, o, i));
+  });
+
+  if (state.currentMapKey !== "no-map") {
+    document.querySelectorAll("#noMapQuestBoard").forEach(el => el.remove());
+  }
+  if (state.currentMapKey === "no-map") {
+    const board = document.createElement("div");
+    board.id = "noMapQuestBoard";
+    board.style.cssText = "position:absolute;inset:0;overflow-y:auto;padding:24px;z-index:20;background:#0b0e14;color:#e2e8f0;pointer-events:auto;";
+    const selQuests = getUniqueMapQuests(mapObj).filter(q => state.selectedQuests.has(q.taskId));
+    if (!selQuests.length) {
+      board.innerHTML = isDe
+        ? '<div style="max-width:680px;margin:60px auto;text-align:center;background:#111827;border:1px solid #1e293b;border-radius:12px;padding:28px;"><h2 style="margin:0 0 8px;color:#38bdf8;">🌐 Quests ohne feste Karte</h2><p style="color:#94a3b8;margin:0;">Wähle links in der Liste beliebig viele Quests aus (z. B. Gunsmith, Collector, Survivalist Path), um hier alle Teilziele, Belohnungen und Guides zu sehen.</p></div>'
+        : '<div style="max-width:680px;margin:60px auto;text-align:center;background:#111827;border:1px solid #1e293b;border-radius:12px;padding:28px;"><h2 style="margin:0 0 8px;color:#38bdf8;">🌐 Quests Without Fixed Map</h2><p style="color:#94a3b8;margin:0;">Select any quests on the left (e.g. Gunsmith, Collector, Survivalist Path) to view all objectives, rewards, and guides here.</p></div>';
+    } else {
+      const cards = selQuests.map(q => {
+        const first = q.objectives.at(0) || {};
+        const objHtml = q.objectives.map(o => '<div style="padding:4px 0;color:' + (state.completedObjectives.has(o._uid) ? '#64748b;text-decoration:line-through' : '#e2e8f0') + ';">• ' + tField(o, 'description') + '</div>').join('');
+        const rwHtml = (first.rewards || []).length ? '<div style="margin-top:8px;font-size:0.78rem;color:#4ade80;"><strong>' + (isDe ? 'Belohnung:' : 'Rewards:') + '</strong> ' + (first.rewards || []).slice(0, 5).join(' • ') + '</div>' : '';
+        const imgs = [...new Set(q.objectives.flatMap(o => o.wikiImages || []))];
+        const imgHtml = imgs.length ? '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">' + imgs.map(src => '<img class="nomap-thumb" src="' + encodeURI(src) + '" style="width:132px;height:82px;object-fit:cover;border-radius:6px;border:1px solid #334155;cursor:pointer;" />').join('') + '</div>' : '';
+        const gdHtml = first.wikiGuide ? '<div style="margin-top:8px;padding:10px 12px;background:#0f172a;border-left:3px solid #38bdf8;border-radius:6px;">' + (typeof formatGuideStructured === 'function' ? formatGuideStructured(tField(first, "wikiGuide")) : tField(first, "wikiGuide")) + '</div>' : '';
+        return '<div style="background:#111827;border:1px solid #1e293b;border-radius:10px;padding:14px 16px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><strong style="color:#f8fafc;font-size:0.98rem;">' + q.name + '</strong><span style="font-size:0.75rem;color:#38bdf8;background:#0f172a;padding:2px 8px;border-radius:99px;">' + q.traderName + '</span></div><div style="font-size:0.83rem;">' + objHtml + '</div>' + imgHtml + rwHtml + gdHtml + '</div>';
+      }).join('');
+      board.innerHTML = '<div style="max-width:920px;margin:0 auto;display:grid;gap:14px;"><h2 style="margin:0;color:#38bdf8;font-size:1.15rem;">' + (isDe ? '🌐 Aktive Quests ohne feste Karte (' : '🌐 Active Global / Multi-Map Quests (') + selQuests.length + ')</h2>' + cards + '</div>';
+    }
+    els.mapStage.appendChild(board);
+    return;
+  }
+
+  const renderedQuestPins = new Map();
+  allQuestObjs.forEach((obj, idx) => {
+    const uid = getObjUid(state.currentMapKey, obj, idx);
+    if (!state.selectedQuests.has(obj.taskId) || state.completedObjectives.has(uid) || !isOnCurrentFloor(obj.floor)) return;
+    const pinKey = obj.taskId + "::" + (obj.objectiveId || (obj.description_en || obj.description_de || "").trim().toLowerCase()) + "::" + (obj.floor || "");
+    if (renderedQuestPins.has(pinKey)) {
+      renderedQuestPins.get(pinKey).uids.push(uid);
+      return;
+    }
+    const pinGroup = { uids: [uid] };
+    renderedQuestPins.set(pinKey, pinGroup);
+    const qTaskName = tField(obj, "taskName");
+    const qBodyTxt = tField(obj, "description");
+    const allTaskObjs = Object.values(state.maps).flatMap(m => (m?.questObjectives || []).filter(o => o.taskId === obj.taskId));
+    const otherTaskImgs = new Set(
+      allTaskObjs.filter(o => (o.objectiveId || o.description_en) !== (obj.objectiveId || obj.description_en)).flatMap(o => o.wikiImages || [])
+    );
+    const ITAR_ZONE_PREFIX = {
+      "zone_battlefield": ["itaranvil34"], "zone_vedro": ["itarbuckethead"],
+      "zone_silient_hill_ward": ["itarburnedgirl"], "zone_two_chairs": ["itarchairriddle"],
+      "zone_six_chair": ["itarchairs"], "zone_grass_green": ["itarconscriptstask"],
+      "zone_always_sunny": ["itarconspiracytheorist"], "zone_unity": ["itardevelopersnightmare"],
+      "zone_nakatoimi": ["itardiehardguy"], "zone_ball": ["itarfriendwilson"],
+      "zone_computer": ["itarjokeforprogrammers"], "zone_bonfire": ["itarkindledplace"],
+      "zone_rick_and_morty": ["itarmegagenius"], "zone_mutant": ["itarpizzalover"],
+      "zone_terminator": ["itarrussianbeauty"], "zone_silient_toilet": ["itarscaryhole"],
+      "zone_stairway": ["itarstairwayskies"], "zone_tanchiki": ["itartankvideogame"],
+      "zone_welcome_silient_hill": ["itarwelcomesign"], "zone_death_strending": ["itarwirebody"]
+    };
+    const zKey = (obj.zoneId || "").toLowerCase();
+    let spotImgs = [...new Set(obj.wikiImages || [])];
+    if (/reference|anspielung/i.test(obj.taskName_en || obj.taskName_de || "")) {
+      const prefixes = ITAR_ZONE_PREFIX[zKey] || [];
+      spotImgs = prefixes.length
+        ? spotImgs.filter(src => prefixes.some(p => decodeURIComponent(src.split("/").pop() || "").toLowerCase().startsWith(p)))
+        : [];
+    } else {
+      const exclusiveImgs = spotImgs.filter(src => !otherTaskImgs.has(src));
+      if (exclusiveImgs.length > 0) {
+        spotImgs = exclusiveImgs;
+      } else if (spotImgs.length > 1) {
+        const MAP_TOKENS = {
+          "customs": ["customs"], "woods": ["woods"], "shoreline": ["shoreline"],
+          "interchange": ["interchange"], "reserve": ["reserve"], "lighthouse": ["lighthouse"],
+          "streets-of-tarkov": ["streets"], "ground-zero": ["ground_zero", "groundzero"],
+          "factory": ["factory"], "the-lab": ["lab", "labs"], "the-labyrinth": ["labyrinth"]
+        };
+        const curTokens = MAP_TOKENS[state.currentMapKey] || [];
+        const otherTokens = Object.entries(MAP_TOKENS).filter(([k]) => k !== state.currentMapKey).flatMap(([, toks]) => toks);
+        const byCurMap = spotImgs.filter(src => curTokens.some(t => decodeURIComponent(src.split("/").pop() || "").toLowerCase().includes(t)));
+        if (byCurMap.length > 0) spotImgs = byCurMap;
+        else {
+          const notOtherMap = spotImgs.filter(src => !otherTokens.some(t => decodeURIComponent(src.split("/").pop() || "").toLowerCase().includes(t)));
+          if (notOtherMap.length > 0 && notOtherMap.length < spotImgs.length) spotImgs = notOtherMap;
+        }
+      }
+    }
+
+    addPin(obj, "#38bdf8", els.showQuestLabels.checked ? qTaskName : "", true, () => {
+      const keys = (obj.neededKeys || []).map(k => tField(k, "name")).join(", ");
+      const items = (obj.requiredItems || []).map(i => (i.count > 1 ? i.count + "x " : "") + tField(i, "name")).join(", ");
+      const bodyTxt = qBodyTxt + (keys ? (isDe ? "\n🔑 Schlüssel: " : "\n🔑 Keys: ") + keys : "") + (items ? "\n📦 Items: " + items : "") + (isDe ? "\nStockwerk: " : "\nFloor: ") + formatFloorName(obj.floor);
+      showDetails(getTraderName(obj.trader), qTaskName, bodyTxt, tField(obj, "wikiGuide"), spotImgs);
+
+      const doneSpotBtn = document.createElement("button");
+      doneSpotBtn.className = "btn-small btn-accent"; doneSpotBtn.style.marginTop = "10px";
+      doneSpotBtn.textContent = isDe ? "✅ Diesen Spot erledigt / ausblenden" : "✅ Mark spot done / hide";
+      doneSpotBtn.onclick = () => {
+        toggleSingleObjective(obj.taskId, uid, taskUidsMap.get(obj.taskId) || [], pinGroup.uids);
+        els.detailCard.classList.add("hidden");
+      };
+      els.detailContent.appendChild(doneSpotBtn);
+      const fQ = getUniqueMapQuests(mapObj).find(x => x.taskId === obj.taskId);
+      if (fQ) {
+        const dB = document.createElement("button");
+        dB.className = "btn-small";
+        dB.style.cssText = "margin-top:10px;margin-left:8px;background:#1e293b;color:#38bdf8;border:1px solid #334155;";
+        dB.textContent = isDe ? "📖 Quest-Details" : "📖 Quest Details";
+        dB.onclick = () => openQuestDossierModal(fQ);
+        els.detailContent.appendChild(dB);
+      }
+    }, spotImgs, null, [], "Quest: " + qTaskName, qBodyTxt);
+  });
+  const gps = liveSyncState.currentGps;
+  if (liveSyncState.gpsEnabled && gps && gps.mapKey === state.currentMapKey) {
+    const gPx = useSat && gps.sat_px !== null ? gps.sat_px : gps.px;
+    const gPy = useSat && gps.sat_py !== null ? gps.sat_py : gps.py;
+    const gAng = useSat && gps.angleSat !== null ? gps.angleSat : (gps.angleAbs || 0);
+    if (gPx !== null && gPy !== null && !isNaN(gPx) && !isNaN(gPy)) {
+      const gpsSvg = '<svg viewBox="0 0 28 28" width="24" height="24" style="transform:rotate(' + gAng + 'deg);filter:drop-shadow(0 0 5px #38bdf8);"><polygon points="14,2 24,24 14,19 4,24" fill="#38bdf8" stroke="#0f172a" stroke-width="2"/></svg>';
+      const gpsBody = (isDe ? "3D-Koordinaten: " : "3D Coordinates: ") + "X=" + gps.x + ", Y=" + gps.y + ", Z=" + gps.z + (gps.floor ? (isDe ? "\nStockwerk: " : "\nFloor: ") + formatFloorName(gps.floor) : "");
+      addPin({ px: gPx, py: gPy, sat_px: gPx, sat_py: gPy }, "#38bdf8", isDe ? "🧭 Du" : "🧭 You", true, () => {
+        showDetails("Live-GPS (Screenshot)", isDe ? "Deine Position" : "Your Position", gpsBody);
+        const btnRow = document.createElement("div");
+        btnRow.style.cssText = "margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;";
+        const cenBtn = document.createElement("button");
+        cenBtn.className = "btn-small btn-accent";
+        cenBtn.textContent = isDe ? "🎯 Auf mich zentrieren" : "🎯 Center on Me";
+        cenBtn.onclick = () => centerOnGpsPoint(gps);
+        const clrBtn = document.createElement("button");
+        clrBtn.className = "btn-small";
+        clrBtn.style.cssText = "background:#3f1d24;color:#fda4af;border:1px solid #881337;";
+        clrBtn.textContent = isDe ? "✕ Ausblenden" : "✕ Hide";
+        clrBtn.onclick = () => { liveSyncState.currentGps = null; renderMarkers(); els.detailCard.classList.add("hidden"); };
+        btnRow.appendChild(cenBtn); btnRow.appendChild(clrBtn);
+        els.detailContent.appendChild(btnRow);
+      }, [], gpsSvg, [], isDe ? "Live-GPS: Deine Position" : "Live-GPS: Your Position", gpsBody);
+    }
+  }
+
+  for (const c of pinClusters.values()) {
+    const size = c.iconUrl ? 18 : (c.isLarge ? 10 : 7), offset = size / 2;
+    const pin = document.createElement("div"); pin.className = "marker-group";
+    pin.dataset.px = c.px; pin.dataset.py = c.py;
+    pin.dataset.ox = offset; pin.dataset.oy = offset;
+    pin.style.cssText = "position:absolute;left:0;top:0;display:flex;align-items:center;gap:4px;pointer-events:auto;cursor:pointer;z-index:" + (c.isLarge ? 25 : (c.iconUrl ? 15 : 10)) + ";";
+
+    if (c.iconUrl) {
+      const iconBox = document.createElement("div"); iconBox.innerHTML = c.iconUrl;
+      iconBox.style.cssText = "width:" + size + "px;height:" + (size + 2) + "px;display:flex;align-items:center;justify-content:center;flex-shrink:0;filter:drop-shadow(0 0 3px #000);";
+      pin.appendChild(iconBox);
+    } else {
+      const dot = document.createElement("div");
+      dot.style.cssText = "width:" + size + "px;height:" + size + "px;border-radius:50%;background:" + c.color + ";border:1.5px solid #000;box-shadow:0 0 4px #000;flex-shrink:0;";
+      pin.appendChild(dot);
+    }
+
+    const labels = [...new Set(c.items.map(i => i.labelText).filter(Boolean))];
+    if (labels.length > 0) {
+      const lbl = document.createElement("span");
+      lbl.textContent = labels.length === 1 ? labels.at(0) : labels.at(0) + " (+" + (labels.length - 1) + ")";
+      lbl.style.cssText = "color:" + c.color + ";background:rgba(10,12,16,0.88);border:1px solid rgba(0,0,0,0.95);padding:1px 4px;border-radius:3px;font-size:9.5px;font-weight:700;white-space:nowrap;line-height:1.1;";
+      pin.appendChild(lbl);
+    }
+    pin.onclick = (e) => {
+      e.stopPropagation();
+      const allSlides = c.items.flatMap(i => i.slides || []);
+      if (c.items.length === 1) c.items.at(0).onClick();
+      else if (allSlides.length > 0 && allSlides.length === c.items.reduce((acc, i) => acc + (i.images?.length || 0), 0)) openImageLightbox(labels.at(0) || "BP-Docs", allSlides, 0);
+      else {
+        const itemLines = c.items.map(i => "• " + (i.detailTitle || i.labelText || "Marker") + (i.detailBody ? "\n  " + i.detailBody.replace(/\n/g, " | ") : "")).join("\n\n");
+        showDetails(c.items.length + (isDe ? " Marker an diesem Spot" : " markers at this spot"), labels.at(0) || c.items.at(0)?.detailTitle || (isDe ? "Mehrfach-Position" : "Multiple Markers"), itemLines, "", [...new Set(c.items.flatMap(i => i.images || []))]);
+        const listBox = document.createElement("div");
+        listBox.style.cssText = "margin-top:10px;padding-top:8px;border-top:1px solid #1e293b;display:flex;flex-direction:column;gap:5px;";
+        for (const it of c.items) {
+          const btn = document.createElement("button");
+          btn.className = "btn-small";
+          btn.style.cssText = "text-align:left;background:#0f172a;color:#f1f5f9;border:1px solid #334155;padding:6px 10px;";
+          btn.textContent = "➔ " + (it.detailTitle || it.labelText || (isDe ? "Marker öffnen" : "Open marker"));
+          btn.onclick = () => it.onClick();
+          listBox.appendChild(btn);
+        }
+        els.detailContent.appendChild(listBox);
+      }
+    };
+    layer.appendChild(pin);
+  }
+  applyTransform();
+}
+
+function openImageLightbox(title, slides, startIdx = 0) {
+  const lb = document.getElementById("imageLightbox"), lbImg = document.getElementById("lightboxImg");
+  const lbTitle = document.getElementById("lightboxTitle"), lbCap = document.getElementById("lightboxCaption"), lbThumbs = document.getElementById("lightboxThumbs");
+  const prevBtn = document.getElementById("lbPrevBtn"), nextBtn = document.getElementById("lbNextBtn"), closeBtn = document.getElementById("closeLightboxBtn");
+  if (!lb || !lbImg || !slides?.length) return;
+
+  let cur = Math.max(0, Math.min(startIdx, slides.length - 1));
+  const renderSlide = () => {
+    const item = slides.at(cur);
+    lbImg.src = encodeURI(item.src);
+    if (lbTitle) lbTitle.textContent = slides.length > 1 ? title + " (" + (cur + 1) + " / " + slides.length + ")" : title;
+    if (lbCap) { lbCap.textContent = item.caption || ""; lbCap.style.display = item.caption ? "" : "none"; }
+    if (prevBtn) prevBtn.style.display = slides.length > 1 ? "" : "none";
+    if (nextBtn) nextBtn.style.display = slides.length > 1 ? "" : "none";
+    if (lbThumbs) {
+      lbThumbs.innerHTML = "";
+      if (slides.length > 1) {
+        slides.forEach((s, idx) => {
+          const t = document.createElement("img"); t.src = encodeURI(s.src);
+          t.style.cssText = "width:74px;height:48px;object-fit:cover;border-radius:4px;cursor:pointer;border:2px solid " + (idx === cur ? "#f472b6" : "#334155") + ";opacity:" + (idx === cur ? "1" : "0.65") + ";";
+          t.onclick = () => { cur = idx; renderSlide(); };
+          lbThumbs.appendChild(t);
+        });
+      }
+    }
+  };
+  if (prevBtn) prevBtn.onclick = () => { cur = (cur - 1 + slides.length) % slides.length; renderSlide(); };
+  if (nextBtn) nextBtn.onclick = () => { cur = (cur + 1) % slides.length; renderSlide(); };
+  if (closeBtn) closeBtn.onclick = () => lb.classList.add("hidden");
+  lb.onclick = null; setTimeout(() => { lb.onclick = () => lb.classList.add("hidden"); }, 80);
+  renderSlide();
+  lb.classList.remove("hidden");
+}
+
+function showDetails(tag, title, body, guide = "", images = []) {
+  els.detailContent.innerHTML = '<span class="detail-tag">' + tag + '</span><h3>' + title + '</h3><div style="font-size:0.85rem;white-space:pre-line;line-height:1.4;">' + body + '</div>';
+  if (images?.length) {
+    const gallery = document.createElement("div"); gallery.className = "detail-images";
+    const slides = images.map(src => ({ src, caption: "" }));
+    images.forEach((src, idx) => {
+      const img = document.createElement("img"); img.src = encodeURI(src); img.alt = title;
+      img.onclick = () => openImageLightbox(title, slides, idx);
+      gallery.appendChild(img);
+    });
+    els.detailContent.appendChild(gallery);
+  }
+  if (guide) { const g = document.createElement("div"); g.className = "detail-guide"; g.textContent = guide; els.detailContent.appendChild(g); }
+  els.detailCard.classList.remove("hidden");
+}
+function setupEvents() {
+  if (els.openSettingsBtn) els.openSettingsBtn.onclick = openSettingsModal;
+  if (els.closeSettingsBtn) els.closeSettingsBtn.onclick = () => els.settingsModal.classList.add("hidden");
+  if (els.settingsAllMapsBtn) els.settingsAllMapsBtn.onclick = () => els.settingsMapList.querySelectorAll("input").forEach(c => c.checked = true);
+  if (els.settingsResetMapsBtn) els.settingsResetMapsBtn.onclick = () => { els.satZoomSelect.value = "auto"; els.settingsMapList.querySelectorAll("input").forEach(c => c.checked = true); };
+  if (els.saveSettingsBtn) els.saveSettingsBtn.onclick = () => {
+    state.satZoom = els.satZoomSelect.value; state.hiddenMaps.clear();
+    els.settingsMapList.querySelectorAll("input").forEach(c => { if (!c.checked) state.hiddenMaps.add(c.dataset.mapKey); });
+    els.settingsModal.classList.add("hidden");
+    savePrefs(); populateMapSelect(); loadMap(state.currentMapKey, true);
+  };
+  if (els.exportProgressBtn) els.exportProgressBtn.onclick = exportBackupFile;
+  if (els.importProgressBtn && els.importProgressFile) {
+    els.importProgressBtn.onclick = () => els.importProgressFile.click();
+    els.importProgressFile.onchange = (e) => { importBackupFile(e.target.files?.item(0)); e.target.value = ""; };
+  }
+  if (els.mapStyleToggle) els.mapStyleToggle.onclick = () => { state.mapStyle = state.mapStyle === "satellite" ? "abstract" : "satellite"; savePrefs(); loadMap(state.currentMapKey, true); };
+  if (els.packlistHeader && els.packlistHud) els.packlistHeader.onclick = () => {
+    els.packlistHud.classList.toggle("collapsed");
+    if (els.packlistToggleIcon) els.packlistToggleIcon.textContent = els.packlistHud.classList.contains("collapsed") ? "◀" : "▼";
+  };
+  els.mapSelect.onchange = () => loadMap(els.mapSelect.value);
+  els.factionSelect.onchange = () => { state.faction = els.factionSelect.value; savePrefs(); renderMarkers(); };
+  els.langToggle.onclick = () => {
+    state.lang = state.lang === "de" ? "en" : "de";
+    els.langToggle.textContent = state.lang.toUpperCase();
+    applyStaticI18n();
+    savePrefs(); populateMapSelect(); loadMap(state.currentMapKey, true);
+    updateRaidStatusPill();
+  };
+  if (els.gameModeToggle) {
+    els.gameModeToggle.onclick = async () => {
+      savePrefs();
+      state.gameMode = state.gameMode === "pve" ? "pvp" : "pve";
+      localStorage.setItem("tq_game_mode", state.gameMode);
+      els.gameModeToggle.textContent = state.gameMode.toUpperCase();
+      loadQuestProgressForMode(state.gameMode);
+      try {
+        state.maps = await (await fetch(getMasterDataUrl())).json();
+        populateMapSelect();
+        await loadMap(state.currentMapKey, true);
+      } catch (err) {
+        alert((state.lang === "de" ? "PvP-Daten noch nicht geladen (bitte einmal [U] Update ausführen): " : "PvP data not generated yet (please run [U] Update once): ") + err.message);
+      }
+    };
+  }
+  els.enterRaidModeBtn.onclick = () => {
+    els.sidebar.classList.add("collapsed"); els.exitRaidModeBtn.classList.remove("hidden");
+    if (els.packlistHud) { els.packlistHud.classList.add("collapsed"); if (els.packlistToggleIcon) els.packlistToggleIcon.textContent = "◀"; }
+    if (els.detailCard) els.detailCard.classList.add("hidden");
+    setTimeout(resetView, 220);
+  };
+  els.exitRaidModeBtn.onclick = () => {
+    els.sidebar.classList.remove("collapsed"); els.exitRaidModeBtn.classList.add("hidden");
+    if (els.packlistHud) { els.packlistHud.classList.remove("collapsed"); if (els.packlistToggleIcon) els.packlistToggleIcon.textContent = "▼"; }
+    setTimeout(resetView, 220);
+  };
+  els.resetViewBtn.onclick = resetView;
+  els.closeDetailBtn.onclick = () => els.detailCard.classList.add("hidden");
+  els.questSearch.oninput = renderQuestList; els.traderFilter.onchange = renderQuestList;
+  els.onlySelectedQuests.onchange = () => { savePrefs(); renderQuestList(); };
+  if (els.showCompletedQuests) els.showCompletedQuests.onchange = () => { savePrefs(); renderQuestList(); };
+  els.clearQuestsBtn.onclick = () => { for (const q of state.maps[state.currentMapKey].questObjectives || []) state.selectedQuests.delete(q.taskId); savePrefs(); renderQuestList(); renderPacklist(); renderMarkers(); };
+  [els.showExtracts, els.showTransits, els.showBpDocs, els.showQuestLabels, els.showQuestKeys, els.showAllLocks, els.showSpawns, els.showBosses].filter(Boolean).forEach(chk => chk.onchange = () => { savePrefs(); renderMarkers(); });
+
+  els.mapStage.addEventListener("wheel", (e) => {
+    if (e.target.closest("#packlistHud, #detailCard, #settingsModal, #noMapQuestBoard")) return;
+    e.preventDefault(); if (!e.deltaY) return;
+    const rect = els.mapStage.getBoundingClientRect(), mouseX = e.clientX - rect.left, mouseY = e.clientY - rect.top;
+    const fitZoom = Math.min((rect.width - 60) / (state.mapWidth || 1000), (rect.height - 60) / (state.mapHeight || 1000));
+    const minZoom = Math.max(fitZoom * 0.85, 0.08);
+    const newZoom = Math.min(Math.max((state.zoom || 1) * (e.deltaY < 0 ? 1.25 : 0.8), minZoom), 80);
+    const scaleRatio = newZoom / (state.zoom || 1);
+    state.panX = mouseX - (mouseX - state.panX) * scaleRatio; state.panY = mouseY - (mouseY - state.panY) * scaleRatio; state.zoom = newZoom;
+    applyTransform();
+  }, { passive: false });
+
+  let downX = 0, downY = 0;
+  els.mapStage.addEventListener("mousedown", (e) => {
+    if (e.button === 0 && !e.target.closest("#packlistHud, #detailCard, #settingsModal, #noMapQuestBoard, .hud-floor-bar")) {
+      downX = e.clientX; downY = e.clientY;
+      state.isDragging = true; state.dragStartX = e.clientX - state.panX; state.dragStartY = e.clientY - state.panY;
+    }
+  });
+  els.mapStage.addEventListener("click", (e) => {
+    if (e.target.closest("#packlistHud, #detailCard, #settingsModal, #noMapQuestBoard, .hud-floor-bar")) return;
+    if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return;
+    const stageRect = els.mapStage.getBoundingClientRect();
+    const clickStageX = e.clientX - stageRect.left;
+    const clickStageY = e.clientY - stageRect.top;
+    const rawVb = state.activeViewBox || "0 0 1000 1000";
+    const vb = rawVb.trim().split(/[\s,]+/).map(Number);
+    const vbX = vb.at(0) || 0, vbY = vb.at(1) || 0, vbW = vb.at(2) || 1000, vbH = vb.at(3) || 1000;
+
+    let bestPin = null, bestDist = 16;
+    for (const pin of document.querySelectorAll("#htmlMarkerLayer .marker-group")) {
+      const px = Number(pin.dataset.px), py = Number(pin.dataset.py);
+      if (isNaN(px) || isNaN(py)) continue;
+      const pinStageX = state.panX + ((px - vbX) / vbW) * state.mapWidth * state.zoom;
+      const pinStageY = state.panY + ((py - vbY) / vbH) * state.mapHeight * state.zoom;
+      const d = Math.hypot(clickStageX - pinStageX, clickStageY - pinStageY);
+      if (d < bestDist) { bestDist = d; bestPin = pin; }
+    }
+    if (bestPin) {
+      e.stopPropagation();
+      bestPin.dispatchEvent(new MouseEvent("click", { bubbles: false }));
+    }
+  }, true);
+  window.addEventListener("mousemove", (e) => {
+    if (state.isDragging) {
+      state.panX = e.clientX - state.dragStartX;
+      state.panY = e.clientY - state.dragStartY;
+      els.panZoomWrapper.style.transform = els.panZoomWrapper.style.transform.replace(/translate\([^)]+\)/, "translate(" + state.panX + "px, " + state.panY + "px)");
+      updateMarkerPositions();
+    }
+  });
+  window.addEventListener("mouseup", () => { state.isDragging = false; });
+}
+
+init();
+
+window.addEventListener("click", function(ev){
+  var im = ev.target && ev.target.closest ? ev.target.closest("#noMapQuestBoard img, #questDossierModal img") : null;
+  if(!im) return;
+  ev.preventDefault(); ev.stopPropagation();
+  var all = Array.from(im.parentElement.querySelectorAll("img"));
+  var slides = all.map(function(x){ return { src: decodeURI(x.getAttribute("src") || ""), caption: "" }; });
+  openImageLightbox(state.lang === "de" ? "Quest-Bild" : "Quest Image", slides, Math.max(0, all.indexOf(im)));
+  var lb = document.getElementById("imageLightbox");
+  if(lb){ lb.classList.remove("hidden"); lb.style.setProperty("z-index", "99999", "important"); }
+}, true);
+// === TARKOV LIVE-SYNC, GPS, RAID-TIMER, AUTO-BACKUP & AUTO-LOAD ===
+const liveSyncState = {
+  enabled: localStorage.getItem("tq_sync_enabled") !== "false",
+  autoMap: localStorage.getItem("tq_sync_automap") !== "false",
+  autoFaction: localStorage.getItem("tq_sync_autofaction") !== "false",
+  autoRaidMode: localStorage.getItem("tq_sync_autoraidmode") !== "false",
+  gpsEnabled: localStorage.getItem("tq_sync_gps") !== "false",
+  gpsAutoCenter: localStorage.getItem("tq_sync_gps_center") === "true",
+  deleteScreenshots: localStorage.getItem("tq_sync_del_ss") === "true",
+  autoBackup: localStorage.getItem("tq_sync_autobackup") !== "false",
+  autoLoadBackup: localStorage.getItem("tq_sync_autoload_backup") !== "false",
+  lastRaidSeq: localStorage.getItem("tq_sync_last_raid_seq") || "",
+  lastGpsId: "", currentGps: null,
+  lastAppliedFaction: "", lastAppliedInRaid: null,
+  logsDir: "", found: false, inRaid: false, raidStartTs: "", lastMap: "", lastFaction: "", weather: {}, playerName: "", playerLevel: null
+};
+
+function buildBackupPayload() {
+  return {
+    version: 3, exportedAt: new Date().toISOString(),
+    gameMode: state.gameMode,
+    lang: state.lang, faction: state.faction, mapStyle: state.mapStyle, satZoom: state.satZoom,
+    hiddenMaps: [...state.hiddenMaps], currentMapKey: state.currentMapKey,
+    selectedQuests: [...state.selectedQuests], completedQuests: [...state.completedQuests],
+    completedObjectives: [...state.completedObjectives],
+    activeKeySpawns: [...state.activeKeySpawns], trackedKeys: [...state.trackedKeys.entries()],
+    filters: getFilterState()
+  };
+}
+
+let autoBackupTimer = null;
+function triggerServerAutoBackup() {
+  if (!liveSyncState.autoBackup) return;
+  clearTimeout(autoBackupTimer);
+  autoBackupTimer = setTimeout(() => {
+    fetch("/api/backup/save", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ auto: true, payload: buildBackupPayload() })
+    }).catch(() => {});
+  }, 1500);
+}
+
+const origSavePrefsForBackup = savePrefs;
+savePrefs = function() { origSavePrefsForBackup(); triggerServerAutoBackup(); };
+
+exportBackupFile = async function() {
+  origSavePrefsForBackup();
+  const isDe = state.lang === "de";
+  const payload = buildBackupPayload();
+  try {
+    const r = await fetch("/api/backup/save", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ auto: false, payload })
+    });
+    if (r.ok) {
+      const res = await r.json();
+      alert((isDe ? "✅ Backup direkt im Programm-Ordner gespeichert:\nBackups/" : "✅ Backup saved directly in app folder:\nBackups/") + res.fileName);
+      return;
+    }
+  } catch (e) {}
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "TarkovNav_Backup_" + new Date().toISOString().slice(0, 10) + ".json";
+  a.click(); URL.revokeObjectURL(a.href);
+};
+
+async function applyBackupObject(data, silent = false) {
+  if (!data) return;
+  if (data.gameMode) {
+    state.gameMode = data.gameMode;
+    localStorage.setItem("tq_game_mode", state.gameMode);
+    if (els.gameModeToggle) els.gameModeToggle.textContent = state.gameMode.toUpperCase();
+    state.maps = await (await fetch(getMasterDataUrl())).json();
+  }
+  if (data.lang) state.lang = data.lang;
+  if (data.faction) state.faction = data.faction;
+  if (data.mapStyle) state.mapStyle = data.mapStyle;
+  if (data.satZoom) state.satZoom = data.satZoom;
+  if (Array.isArray(data.hiddenMaps)) state.hiddenMaps = new Set(data.hiddenMaps);
+  if (Array.isArray(data.selectedQuests)) state.selectedQuests = new Set(data.selectedQuests);
+  if (Array.isArray(data.completedQuests)) state.completedQuests = new Set(data.completedQuests);
+  if (Array.isArray(data.completedObjectives)) state.completedObjectives = new Set(data.completedObjectives);
+  if (Array.isArray(data.activeKeySpawns)) state.activeKeySpawns = new Set(data.activeKeySpawns);
+  if (Array.isArray(data.trackedKeys)) state.trackedKeys = new Map(data.trackedKeys);
+  applyFilterState(data.filters);
+  els.langToggle.textContent = state.lang.toUpperCase();
+  els.factionSelect.value = state.faction;
+  applyStaticI18n();
+  origSavePrefsForBackup(); populateMapSelect();
+  await loadMap(data.currentMapKey && state.maps[data.currentMapKey] ? data.currentMapKey : state.currentMapKey);
+  if (!silent) alert(state.lang === "de" ? "Backup erfolgreich geladen!" : "Backup loaded successfully!");
+}
+
+function ensureLiveSyncSettingsUI() {
+  if (!els.saveSettingsBtn || document.getElementById("liveSyncSettingsBox")) return;
+  const isDe = state.lang === "de";
+  const footer = els.saveSettingsBtn.parentElement;
+  const box = document.createElement("div");
+  box.id = "liveSyncSettingsBox";
+  box.style.cssText = "margin-top:12px;padding-top:10px;border-top:1px solid #334155;display:flex;flex-direction:column;gap:6px;";
+  box.innerHTML =
+    '<div style="font-weight:700;color:#38bdf8;font-size:0.88rem;">' + (isDe ? '🔄 Tarkov Live-Sync, GPS &amp; Auto-Backup' : '🔄 Tarkov Live-Sync, GPS &amp; Auto-Backup') + '</div>' +
+    '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncEnabled"> ' + (isDe ? 'Quests &amp; Marker-Spots automatisch aktivieren / abhaken' : 'Auto-activate &amp; check off quests &amp; marker spots') + '</label>' +
+    '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncAutoMap"> ' + (isDe ? 'Karte bei Raid-Start automatisch wechseln' : 'Auto-switch map on raid start') + '</label>' +
+    '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncAutoFaction"> ' + (isDe ? 'Fraktion (PMC / Scav) bei Raid-Start automatisch umschalten' : 'Auto-switch faction (PMC / Scav) on raid start') + '</label>' +
+    '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncAutoRaidMode"> ' + (isDe ? '🎯 Raid-Modus (inkl. Packliste einklappen) bei Raid-Start aktivieren' : '🎯 Enable Raid-Mode (collapse sidebar &amp; packlist) on raid start') + '</label>' +
+    '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncGps"> ' + (isDe ? '📍 Live-GPS per Screenshot-Taste (Druck) anzeigen' : '📍 Show Live-GPS via PrintScreen key') + '</label>' +
+    '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncGpsCenter"> ' + (isDe ? '🎯 Karte bei neuem GPS-Punkt automatisch auf mich zentrieren' : '🎯 Auto-center map on new GPS position') + '</label>' +
+    '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncDelSs"> ' + (isDe ? '🗑️ Screenshot-Datei nach GPS-Erkennung automatisch löschen' : '🗑️ Auto-delete screenshot file after GPS detection') + '</label>' +
+    '<label class="toggle-item"><input type="checkbox" id="chkAutoBackupEnabled"> ' + (isDe ? '💾 Auto-Backup bei Änderungen im Ordner "Backups/" speichern' : '💾 Save Auto-Backup in "Backups/" folder on changes') + '</label>' +
+    '<label class="toggle-item"><input type="checkbox" id="chkAutoLoadBackupEnabled"> ' + (isDe ? '📂 Beim Start automatisch letztes Backup laden (wenn Speicher leer)' : '📂 Auto-load latest backup on startup (if storage empty)') + '</label>' +
+    '<div id="liveSyncStatusText" style="font-size:0.76rem;color:#94a3b8;background:#0b0e14;padding:5px 8px;border-radius:6px;border:1px solid #1e293b;">' + (isDe ? 'Prüfe Tarkov Logs-Ordner...' : 'Checking Tarkov Logs folder...') + '</div>' +
+    '<div style="display:flex;gap:6px;">' +
+      '<input type="text" id="inpLiveSyncCustomDir" placeholder="' + (isDe ? 'Optional: Eigener Pfad zum Tarkov Logs-Ordner...' : 'Optional: Custom path to Tarkov Logs folder...') + '" style="flex:1;background:#0f172a;border:1px solid #334155;color:#f1f5f9;border-radius:6px;padding:5px 8px;font-size:0.76rem;">' +
+      '<button type="button" id="btnSaveLiveSyncDir" class="btn-small" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;">' + (isDe ? 'Pfad prüfen' : 'Check Path') + '</button>' +
+    '</div>';
+  footer.parentElement.insertBefore(box, footer);
+  const chkEn = document.getElementById("chkLiveSyncEnabled"), chkMap = document.getElementById("chkLiveSyncAutoMap");
+  const chkFac = document.getElementById("chkLiveSyncAutoFaction"), chkRaid = document.getElementById("chkLiveSyncAutoRaidMode");
+  const chkGps = document.getElementById("chkLiveSyncGps"), chkGpsCen = document.getElementById("chkLiveSyncGpsCenter");
+  const chkDelSs = document.getElementById("chkLiveSyncDelSs"), chkAutoB = document.getElementById("chkAutoBackupEnabled");
+  const chkAutoL = document.getElementById("chkAutoLoadBackupEnabled"), inpDir = document.getElementById("inpLiveSyncCustomDir");
+
+  chkEn.checked = liveSyncState.enabled; chkMap.checked = liveSyncState.autoMap; chkFac.checked = liveSyncState.autoFaction;
+  chkRaid.checked = liveSyncState.autoRaidMode; chkGps.checked = liveSyncState.gpsEnabled;
+  chkGpsCen.checked = liveSyncState.gpsAutoCenter; chkDelSs.checked = liveSyncState.deleteScreenshots;
+  chkAutoB.checked = liveSyncState.autoBackup; chkAutoL.checked = liveSyncState.autoLoadBackup;
+
+  chkEn.onchange = () => { liveSyncState.enabled = chkEn.checked; localStorage.setItem("tq_sync_enabled", String(chkEn.checked)); if (chkEn.checked) pollTarkovLiveSync(true); };
+  chkMap.onchange = () => { liveSyncState.autoMap = chkMap.checked; localStorage.setItem("tq_sync_automap", String(chkMap.checked)); };
+  chkFac.onchange = () => { liveSyncState.autoFaction = chkFac.checked; localStorage.setItem("tq_sync_autofaction", String(chkFac.checked)); };
+  chkRaid.onchange = () => { liveSyncState.autoRaidMode = chkRaid.checked; localStorage.setItem("tq_sync_autoraidmode", String(chkRaid.checked)); };
+  chkGps.onchange = () => { liveSyncState.gpsEnabled = chkGps.checked; localStorage.setItem("tq_sync_gps", String(chkGps.checked)); if (!chkGps.checked) { liveSyncState.currentGps = null; renderMarkers(); } };
+  chkGpsCen.onchange = () => { liveSyncState.gpsAutoCenter = chkGpsCen.checked; localStorage.setItem("tq_sync_gps_center", String(chkGpsCen.checked)); };
+  chkDelSs.onchange = () => { liveSyncState.deleteScreenshots = chkDelSs.checked; localStorage.setItem("tq_sync_del_ss", String(chkDelSs.checked)); };
+  chkAutoB.onchange = () => { liveSyncState.autoBackup = chkAutoB.checked; localStorage.setItem("tq_sync_autobackup", String(chkAutoB.checked)); if (chkAutoB.checked) triggerServerAutoBackup(); };
+  chkAutoL.onchange = () => { liveSyncState.autoLoadBackup = chkAutoL.checked; localStorage.setItem("tq_sync_autoload_backup", String(chkAutoL.checked)); };
+  document.getElementById("btnSaveLiveSyncDir").onclick = async () => {
+    try {
+      const r = await fetch("/api/live-sync-config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ logsDir: inpDir.value.trim() }) });
+      const res = await r.json();
+      updateLiveSyncStatusLabel(res.found, res.logsDir);
+      if (res.found) pollTarkovLiveSync(true);
+    } catch (e) {}
+  };
+}
+
+function updateLiveSyncStatusLabel(found, dirPath) {
+  const el = document.getElementById("liveSyncStatusText");
+  if (!el) return;
+  const isDe = state.lang === "de";
+  el.style.color = (found && dirPath) ? "#4ade80" : "#fbbf24";
+  el.textContent = (found && dirPath)
+    ? ((isDe ? "✅ Logs-Ordner erkannt: " : "✅ Logs folder detected: ") + dirPath)
+    : (isDe ? "⚠️ Tarkov Logs-Ordner nicht automatisch gefunden." : "⚠️ Tarkov Logs folder not found automatically.");
+}
+
+function centerOnGpsPoint(gps) {
+  if (!gps) return;
+  const uSat = isSatActive(state.maps[state.currentMapKey]);
+  const gPx = uSat && gps.sat_px !== null ? gps.sat_px : gps.px;
+  const gPy = uSat && gps.sat_py !== null ? gps.sat_py : gps.py;
+  if (gPx === null || gPy === null || isNaN(gPx) || isNaN(gPy)) return;
+  const vb = (state.activeViewBox || "0 0 1000 1000").trim().split(/[\s,]+/).map(Number);
+  const stageW = els.mapStage.clientWidth || (window.innerWidth - 390), stageH = els.mapStage.clientHeight || window.innerHeight;
+  state.panX = stageW * 0.5 - ((gPx - (vb.at(0) || 0)) / (vb.at(2) || 1000)) * state.mapWidth * state.zoom;
+  state.panY = stageH * 0.5 - ((gPy - (vb.at(1) || 0)) / (vb.at(3) || 1000)) * state.mapHeight * state.zoom;
+  applyTransform();
+}
+
+function updateRaidStatusPill() {
+  let pill = document.getElementById("liveRaidStatusPill");
+  if (!pill && els.mapStage) {
+    pill = document.createElement("div");
+    pill.id = "liveRaidStatusPill";
+    pill.style.cssText = "position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:1005;background:rgba(15,23,42,0.92);border:1px solid #334155;color:#e2e8f0;padding:4px 12px;border-radius:999px;font-size:0.78rem;font-weight:700;display:flex;align-items:center;gap:8px;pointer-events:none;box-shadow:0 4px 12px rgba(0,0,0,0.45);";
+    els.mapStage.appendChild(pill);
+  }
+  if (!pill || !liveSyncState.found) return;
+  const isDe = state.lang === "de";
+  const pParts = [liveSyncState.playerName, liveSyncState.playerLevel ? ("Lvl " + liveSyncState.playerLevel) : ""].filter(Boolean);
+  const lvlTxt = pParts.length ? (" • " + pParts.join(" ")) : "";
+  if (liveSyncState.inRaid && liveSyncState.raidStartTs) {
+    const startMs = Date.parse(liveSyncState.raidStartTs.replace(" ", "T"));
+    const sec = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+    const mm = String(Math.floor(sec / 60)).padStart(2, "0"), ss = String(sec % 60).padStart(2, "0");
+    const mName = tField(state.maps[liveSyncState.lastMap], "name") || liveSyncState.lastMap || "Raid";
+    const w = liveSyncState.weather || {};
+    const wIcon = /rain|storm/i.test(w.rain) ? "🌧️" : (/fog/i.test(w.fog) ? "🌫️" : (/cloud|overcast/i.test(w.cloud) ? "☁️" : "☀️"));
+    const tIcon = w.timeVariant === "PAST" ? "🌙" : "🕒";
+    pill.style.borderColor = "#22c55e";
+    const sideBadge = liveSyncState.lastFaction ? (" (" + liveSyncState.lastFaction.toUpperCase() + ")") : "";
+    pill.textContent = (isDe ? "🟢 Im Raid: " : "🟢 In Raid: ") + mName + sideBadge + " • " + mm + ":" + ss + " | " + wIcon + " " + tIcon + lvlTxt;
+  } else {
+    pill.style.borderColor = "#334155";
+    pill.textContent = (isDe ? "⚪ Im Menü" : "⚪ In Menu") + lvlTxt;
+  }
+}
+
+async function tryAutoLoadLatestBackup() {
+  if (!liveSyncState.autoLoadBackup) return;
+  if (state.selectedQuests.size > 0 || state.completedQuests.size > 0 || state.completedObjectives.size > 0) return;
+  try {
+    const r = await fetch("/api/backup/latest", { cache: "no-store" });
+    const res = r.ok ? await r.json() : null;
+    if (res?.found && res.data) await applyBackupObject(res.data, true);
+  } catch (e) {}
+}
+
+async function pollTarkovLiveSync(forceApply = false) {
+  if (!liveSyncState.enabled && !forceApply) return;
+  try {
+    const qs = "?map=" + encodeURIComponent(state.currentMapKey || "") + "&delss=" + (liveSyncState.deleteScreenshots ? "1" : "0");
+    const resp = await fetch("/api/live-sync" + qs, { cache: "no-store" });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const nowInRaid = Boolean(data.inRaid);
+    Object.assign(liveSyncState, {
+      found: Boolean(data.found), logsDir: data.logsDir || "", inRaid: nowInRaid,
+      raidStartTs: data.raidStartTs || "", lastMap: data.lastMap || "", lastFaction: data.lastFaction || "",
+      weather: data.weather || {}, playerName: data.playerName || liveSyncState.playerName,
+      playerLevel: data.playerLevel || liveSyncState.playerLevel
+    });
+    updateLiveSyncStatusLabel(liveSyncState.found, liveSyncState.logsDir);
+    updateRaidStatusPill();
+    if (!data.found || !liveSyncState.enabled) return;
+
+    if (data.gameMode && (data.gameMode === "pve" || data.gameMode === "pvp") && state.gameMode !== data.gameMode) {
+      const hasCurrentModeProgress = state.selectedQuests.size > 0 || state.completedQuests.size > 0 || state.completedObjectives.size > 0;
+      if (!hasCurrentModeProgress) {
+        savePrefs();
+        state.gameMode = data.gameMode;
+        localStorage.setItem("tq_game_mode", state.gameMode);
+        if (els.gameModeToggle) els.gameModeToggle.textContent = state.gameMode.toUpperCase();
+        loadQuestProgressForMode(state.gameMode);
+        try {
+          state.maps = await (await fetch(getMasterDataUrl())).json();
+          populateMapSelect();
+          await loadMap(state.currentMapKey, true);
+        } catch (e) {}
+      }
+    }
+	
+	if ((data.gameMode || "pve") !== state.gameMode) return;
+
+    if (liveSyncState.autoRaidMode && liveSyncState.lastAppliedInRaid !== nowInRaid) {
+      liveSyncState.lastAppliedInRaid = nowInRaid;
+      if (nowInRaid) {
+        if (els.sidebar) els.sidebar.classList.add("collapsed");
+        if (els.exitRaidModeBtn) els.exitRaidModeBtn.classList.remove("hidden");
+        if (els.packlistHud) { els.packlistHud.classList.add("collapsed"); if (els.packlistToggleIcon) els.packlistToggleIcon.textContent = "◀"; }
+        if (els.detailCard) els.detailCard.classList.add("hidden");
+        setTimeout(resetView, 220);
+      } else {
+        if (els.sidebar) els.sidebar.classList.remove("collapsed");
+        if (els.exitRaidModeBtn) els.exitRaidModeBtn.classList.add("hidden");
+        if (els.packlistHud) { els.packlistHud.classList.remove("collapsed"); if (els.packlistToggleIcon) els.packlistToggleIcon.textContent = "▼"; }
+        setTimeout(resetView, 220);
+      }
+    }
+
+    let changed = false;
+    for (const qid of data.completed || []) {
+      if (!state.completedQuests.has(qid)) {
+        state.completedQuests.add(qid); state.selectedQuests.delete(qid);
+        for (const uid of getAllTaskUidsAcrossMaps(qid)) state.completedObjectives.add(uid);
+        changed = true;
+      }
+    }
+    for (const qid of data.started || []) {
+      if (!state.completedQuests.has(qid) && !state.selectedQuests.has(qid)) {
+        state.selectedQuests.add(qid); changed = true;
+      }
+    }
+    const ZONE_ALIASES = {
+      "qshore_reference_tower": "zone_cursed",
+      "place_signal_01_1": "place_signal_jammer_1",
+      "place_signal_01_2": "place_signal_jammer_2",
+      "place_signal_01_3": "place_signal_jammer_3",
+      "q_signal_01_1": "place_signal_jammer_1",
+      "q_signal_01_2": "place_signal_jammer_2",
+      "q_signal_01_3": "place_signal_jammer_3"
+    };
+    const zoneSet = new Set(data.completedZones || []);
+    for (const [rawZ, mappedZ] of Object.entries(ZONE_ALIASES)) {
+      if (zoneSet.has(rawZ)) zoneSet.add(mappedZ);
+    }
+    if (zoneSet.size > 0) {
+      for (const [mKey, mObj] of Object.entries(state.maps)) {
+        if (mKey === "no-map" || !mObj) continue;
+        (mObj.questObjectives || []).forEach((obj, idx) => {
+          const zLow = (obj.zoneId || "").toLowerCase();
+          if (zLow && zoneSet.has(zLow)) {
+            const uid = getObjUid(mKey, obj, idx);
+            if (!state.completedObjectives.has(uid)) { state.completedObjectives.add(uid); changed = true; }
+          }
+        });
+      }
+    }
+
+    if (liveSyncState.gpsEnabled && data.gps && data.gps.id && data.gps.id !== liveSyncState.lastGpsId) {
+      liveSyncState.lastGpsId = data.gps.id;
+      liveSyncState.currentGps = data.gps;
+      if (data.gps.floor && state.currentFloor !== "ALL" && !isOnCurrentFloor(data.gps.floor)) {
+        const mObj = state.maps[state.currentMapKey];
+        const defFl = mObj?.defaultFloor || "Ground_Level";
+        const tgtFl = (data.gps.floor === "Ground_Level" || data.gps.floor === "Ground_Floor") ? defFl : data.gps.floor;
+        if ((mObj?.floors || new Array()).includes(tgtFl) || tgtFl === defFl) selectFloor(tgtFl);
+      }
+      if (liveSyncState.gpsAutoCenter) centerOnGpsPoint(data.gps);
+      changed = true;
+    }
+
+    const isNewRaid = Boolean(data.raidSeq && data.raidSeq !== liveSyncState.lastRaidSeq);
+    if (isNewRaid) {
+      liveSyncState.lastRaidSeq = data.raidSeq;
+      liveSyncState.lastAppliedFaction = "";
+      localStorage.setItem("tq_sync_last_raid_seq", String(data.raidSeq));
+    }
+
+    if (liveSyncState.autoFaction && data.lastFaction && data.lastFaction !== liveSyncState.lastAppliedFaction) {
+      liveSyncState.lastAppliedFaction = data.lastFaction;
+      if (els.factionSelect && state.faction !== data.lastFaction) {
+        state.faction = data.lastFaction; els.factionSelect.value = data.lastFaction; changed = true;
+      }
+    }
+
+    if (isNewRaid && liveSyncState.autoMap && data.lastMap && state.maps[data.lastMap] && state.currentMapKey !== data.lastMap) {
+      savePrefs(); await loadMap(data.lastMap); return;
+    }
+
+    if (changed) { savePrefs(); renderQuestList(); renderPacklist(); renderMarkers(); }
+  } catch (e) {}
+}
+
+setTimeout(async () => {
+  ensureLiveSyncSettingsUI();
+  await tryAutoLoadLatestBackup();
+  await pollTarkovLiveSync(false);
+}, 1200);
+setInterval(() => pollTarkovLiveSync(false), 700);
+setInterval(updateRaidStatusPill, 1000);
