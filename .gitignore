@@ -1,0 +1,37 @@
+# Python & System
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Lokale Nutzer-Daten, Logs & Backups
+.live_sync_config.json
+.release_state.json
+.update_state.json
+Backups/
+Logs/
+
+# Updater-Caches
+.wiki_checked_links.json
+.gunsmith_cache.json
+.wiki_sections_cache.json
+.task_names_cache.json
+tarkov_wiki_quests.json
+
+# Heruntergeladene Karten, Bilder & generierte Master-JSON
+Tarkov_Quest_Bilder/
+Tarkov_Map_Daten/*
+!Tarkov_Map_Daten/bp_manual_links.json
+!Tarkov_Map_Daten/bp_img_descriptions.json
+!Tarkov_Map_Daten/auto_translations_de.json
+
+# Lokale Release-/Packer-Skripte & Archive
+pack_release.py
+pack_update.py
+prepare_github_release.py
+*.7z*
+*.zip
