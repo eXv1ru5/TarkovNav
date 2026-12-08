@@ -93,6 +93,7 @@ TarkovNav is powered by open community data and would not exist without these am
 * **[Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com)** – Quest guides, Gunsmith attachment tables, and location reference images *(licensed under CC BY-SA 3.0)*.
 
 *Note:* Wiki guides and reference images are fetched locally on the user's machine on first launch; no copyrighted wiki text or game media is bundled in this repository. *Escape from Tarkov* and all related game assets and trademarks are the property of **Battlestate Games** (unofficial fan project, not affiliated with Battlestate Games).
+*Transparency Note:* Built as a solo passion project by an indie game dev — while AI tools were used to help write the code and translate the English documentation, the entire concept, feature design, data curation, and weeks of in-raid testing are human-made.
 
 ---
 

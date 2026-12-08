@@ -93,6 +93,7 @@ TarkovNav nutzt offene Community-Daten und wäre ohne diese großartigen Projekt
 * **[Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com)** – Quest-Guides, Büchsenmacher-Tabellen und Spot-Referenzbilder *(lizenziert unter CC BY-SA 3.0)*.
 
 *Hinweis:* Wiki-Guides und Referenzbilder werden erst beim ersten Start lokal auf dem PC des Nutzers abgerufen; dieses Repository enthält keinerlei urheberrechtlich geschützte Wiki-Texte oder Spieldateien. *Escape from Tarkov* sowie alle zugehörigen Spielinhalte und Marken sind Eigentum von **Battlestate Games** (inoffizielles Fanprojekt, keine Verbindung zu Battlestate Games).
+*Transparenz-Hinweis:* Entstanden als Solo-Herzensprojekt eines Indie-Game-Devs – während KI-Werkzeuge beim Schreiben des Codes und der englischen Übersetzung geholfen haben, stammen das gesamte Konzept, alle Feature-Ideen, die Datenpflege und wochenlanges Testen in echten Raids komplett aus eigener Hand.
 
 ---
 
