@@ -214,6 +214,33 @@ function getObjUid(mapKey, obj, idx) {
   return mk + "::" + obj.taskId + "::" + (obj.objectiveId || ix) + "::" + Math.round(obj.px || 0) + "_" + Math.round(obj.py || 0);
 }
 
+function getStableObjKey(mapKey, obj) {
+  const mk = obj._origMapKey || mapKey;
+  const oid = (obj.objectiveId || obj.description_en || obj.description_de || "").trim().toLowerCase();
+  const fl = (obj.floor || "").trim().toLowerCase();
+  return "stable::" + mk + "::" + obj.taskId + "::" + oid + "::" + fl;
+}
+
+function isObjDone(mapKey, obj, idx) {
+  const uid = obj._uid || getObjUid(mapKey, obj, idx);
+  return state.completedObjectives.has(uid) || state.completedObjectives.has(getStableObjKey(mapKey, obj));
+}
+
+function areAllTaskObjsDone(taskId) {
+  let found = false;
+  for (const [mKey, mObj] of Object.entries(state.maps)) {
+    if (mKey === "no-map" || !mObj) continue;
+    const list = mObj.questObjectives || [];
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].taskId === taskId) {
+        found = true;
+        if (!isObjDone(mKey, list[i], i)) return false;
+      }
+    }
+  }
+  return found;
+}
+
 function getFilterState() {
   const res = {};
   for (const k of FILTER_KEYS) if (els[k]) res[k] = els[k].checked;
@@ -646,18 +673,19 @@ function getAllTaskUidsAcrossMaps(taskId) {
   return all;
 }
 
-function toggleSingleObjective(taskId, uid, allUids, extraUids = null) {
+function toggleSingleObjective(taskId, uid, allUids, extraUids = null, objRef = null, mapKey = null) {
   const targetUids = (Array.isArray(extraUids) && extraUids.length) ? extraUids : [uid];
-  const globalUids = getAllTaskUidsAcrossMaps(taskId);
-  const checkUids = globalUids.length ? globalUids : allUids;
+  const sKey = objRef ? getStableObjKey(mapKey || state.currentMapKey, objRef) : null;
 
-  if (state.completedObjectives.has(uid)) {
+  if (state.completedObjectives.has(uid) || (sKey && state.completedObjectives.has(sKey))) {
     for (const id of targetUids) state.completedObjectives.delete(id);
+    if (sKey) state.completedObjectives.delete(sKey);
     state.completedQuests.delete(taskId);
     state.selectedQuests.add(taskId);
   } else {
     for (const id of targetUids) state.completedObjectives.add(id);
-    if (checkUids.length > 0 && checkUids.every(id => state.completedObjectives.has(id))) {
+    if (sKey) state.completedObjectives.add(sKey);
+    if (areAllTaskObjsDone(taskId)) {
       state.completedQuests.add(taskId);
       state.selectedQuests.delete(taskId);
     }
@@ -702,8 +730,7 @@ function renderQuestList() {
   const showDone = els.showCompletedQuests?.checked || false;
 
   const isMapQuestDone = (q) => {
-    const uids = q.objectives.flatMap(o => o._allUids || [o._uid]);
-    return state.completedQuests.has(q.taskId) || (uids.length > 0 && uids.every(id => state.completedObjectives.has(id)));
+    return state.completedQuests.has(q.taskId) || (q.objectives.length > 0 && q.objectives.every((o, i) => isObjDone(state.currentMapKey, o, i)));
   };
 
   els.selectedQuestCount.textContent = uniqueQuests.filter(q => state.selectedQuests.has(q.taskId) && !isMapQuestDone(q)).length;
@@ -719,7 +746,7 @@ function renderQuestList() {
     if ((isDone && !showDone) || (onlySel && !isSel) || (traderId !== "all" && q.traderId !== traderId)) continue;
     if (query && !(q.searchNames || q.name.toLowerCase()).includes(query) && !q.traderName.toLowerCase().includes(query)) continue;
 
-    const doneObjCount = q.objectives.filter(o => state.completedObjectives.has(o._uid)).length;
+    const doneObjCount = q.objectives.filter((o, i) => isObjDone(state.currentMapKey, o, i)).length;
     const spotLabel = (q.objectives.length > 1 && doneObjCount > 0)
       ? (q.objectives.length - doneObjCount) + "/" + q.objectives.length + (isDe ? " Spot(s) offen" : " spot(s) left")
       : q.objectives.length + (isDe ? " Spot(s)" : " spot(s)");
@@ -780,14 +807,14 @@ function renderQuestList() {
       subList.onclick = (e) => e.stopPropagation();
 
       q.objectives.forEach((obj, idx) => {
-        const isObjDone = state.completedObjectives.has(obj._uid);
+        const objCompleted = isObjDone(state.currentMapKey, obj, idx);
         const row = document.createElement("label");
-        row.style.cssText = "display:flex;align-items:flex-start;gap:6px;font-size:0.74rem;cursor:pointer;color:" + (isObjDone ? "#64748b" : "#cbd5e1") + ";text-decoration:" + (isObjDone ? "line-through" : "none") + ";";
+        row.style.cssText = "display:flex;align-items:flex-start;gap:6px;font-size:0.74rem;cursor:pointer;color:" + (objCompleted ? "#64748b" : "#cbd5e1") + ";text-decoration:" + (objCompleted ? "line-through" : "none") + ";";
 
         const sChk = document.createElement("input");
-        sChk.type = "checkbox"; sChk.checked = !isObjDone;
+        sChk.type = "checkbox"; sChk.checked = !objCompleted;
         sChk.style.cssText = "margin-top:2px;accent-color:#38bdf8;cursor:pointer;";
-        sChk.onchange = () => toggleSingleObjective(q.taskId, obj._uid, allUids, obj._allUids);
+        sChk.onchange = () => toggleSingleObjective(q.taskId, obj._uid, allUids, obj._allUids, obj, state.currentMapKey);
 
         const desc = tField(obj, "description");
         const shortDesc = desc ? (desc.length > 52 ? desc.slice(0, 50) + "…" : desc) : "Spot #" + (idx + 1);
@@ -877,7 +904,7 @@ function collectPacklistForSelectedQuests(mapObj) {
     const mName = tField(mObj, "name") || mKey;
     const list = mObj.questObjectives || [];
     list.forEach((obj, idx) => {
-      if (!state.selectedQuests.has(obj.taskId) || state.completedObjectives.has(getObjUid(mKey, obj, idx))) return;
+      if (!state.selectedQuests.has(obj.taskId) || isObjDone(mKey, obj, idx) || state.completedQuests.has(obj.taskId)) return;
       const qName = tField(obj, "taskName") || obj.taskId;
       for (const k of obj.neededKeys || []) registerKey(k, mKey, mName, qName, obj.taskId);
       for (const lk of mObj.locks || []) {
@@ -1554,7 +1581,7 @@ function renderMarkers() {
   const renderedQuestPins = new Map();
   allQuestObjs.forEach((obj, idx) => {
     const uid = getObjUid(state.currentMapKey, obj, idx);
-    if (!state.selectedQuests.has(obj.taskId) || state.completedObjectives.has(uid) || !isOnCurrentFloor(obj.floor)) return;
+    if (!state.selectedQuests.has(obj.taskId) || isObjDone(state.currentMapKey, obj, idx) || state.completedQuests.has(obj.taskId) || !isOnCurrentFloor(obj.floor)) return;
     const pinKey = obj.taskId + "::" + (obj.objectiveId || (obj.description_en || obj.description_de || "").trim().toLowerCase()) + "::" + (obj.floor || "");
     if (renderedQuestPins.has(pinKey)) {
       renderedQuestPins.get(pinKey).uids.push(uid);
@@ -1619,7 +1646,7 @@ function renderMarkers() {
       doneSpotBtn.className = "btn-small btn-accent"; doneSpotBtn.style.marginTop = "10px";
       doneSpotBtn.textContent = isDe ? "✅ Diesen Spot erledigt / ausblenden" : "✅ Mark spot done / hide";
       doneSpotBtn.onclick = () => {
-        toggleSingleObjective(obj.taskId, uid, taskUidsMap.get(obj.taskId) || [], pinGroup.uids);
+        toggleSingleObjective(obj.taskId, uid, taskUidsMap.get(obj.taskId) || [], pinGroup.uids, obj, state.currentMapKey);
         els.detailCard.classList.add("hidden");
       };
       els.detailContent.appendChild(doneSpotBtn);
