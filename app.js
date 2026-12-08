@@ -229,7 +229,7 @@ function isObjDone(mapKey, obj, idx) {
 function areAllTaskObjsDone(taskId) {
   let found = false;
   for (const [mKey, mObj] of Object.entries(state.maps)) {
-    if (mKey === "no-map" || !mObj) continue;
+    if (mKey === "no-map" || mKey === "story-chapters" || !mObj) continue;
     const list = mObj.questObjectives || [];
     for (let i = 0; i < list.length; i++) {
       if (list[i].taskId === taskId) {
@@ -319,14 +319,17 @@ async function importBackupFile(file) {
   } catch (err) { alert((state.lang === "de" ? "Fehler beim Laden: " : "Error loading backup: ") + err.message); }
 }
 
-async function openSettingsModal() {
+let _cachedAvailZooms = null;
+
+async function detectAvailableSatZooms() {
+  if (_cachedAvailZooms) return _cachedAvailZooms;
   const availZooms = new Set();
   for (const m of Object.values(state.maps || {})) {
     const zm = (m.satSvgFile || "").match(/zoom_(\d+)/);
     if (zm) availZooms.add(zm[1]);
   }
   try {
-    const r = await fetch("Tarkov_Map_Daten/SVG_Maps_Sat/sat_meta.json?v=" + Date.now());
+    const r = await fetch("Tarkov_Map_Daten/SVG_Maps_Sat/sat_meta.json");
     if (r.ok) {
       const meta = await r.json();
       for (const entry of Object.values(meta || {})) {
@@ -337,13 +340,25 @@ async function openSettingsModal() {
     }
   } catch (e) {}
 
-  for (const z of ["3", "4", "5", "6"]) {
+  await Promise.all(["3", "4", "5", "6"].map(async (z) => {
+    if (availZooms.has(z)) return;
     try {
       const chk = await fetch("Tarkov_Map_Daten/SVG_Maps_Sat/zoom_" + z + "/customs.svg", { method: "HEAD" });
       if (chk.ok) availZooms.add(z);
     } catch (e) {}
-  }
+  }));
 
+  _cachedAvailZooms = availZooms;
+  return availZooms;
+}
+
+async function openSettingsModal() {
+  const keys = Object.keys(state.maps).sort((a, b) => tField(state.maps[a], "name").localeCompare(tField(state.maps[b], "name")));
+  els.settingsMapList.innerHTML = keys.map(k => '<label class="toggle-item"><input type="checkbox" data-map-key="' + k + '" ' + (!state.hiddenMaps.has(k) ? "checked" : "") + ' /> ' + tField(state.maps[k], "name") + '</label>').join("");
+  els.satZoomSelect.value = state.satZoom;
+  els.settingsModal.classList.remove("hidden");
+
+  const availZooms = await detectAvailableSatZooms();
   for (const opt of els.satZoomSelect.options) {
     if (opt.value === "auto") {
       opt.hidden = false;
@@ -359,10 +374,6 @@ async function openSettingsModal() {
     savePrefs();
   }
   els.satZoomSelect.value = state.satZoom;
-
-  const keys = Object.keys(state.maps).sort((a, b) => tField(state.maps[a], "name").localeCompare(tField(state.maps[b], "name")));
-  els.settingsMapList.innerHTML = keys.map(k => '<label class="toggle-item"><input type="checkbox" data-map-key="' + k + '" ' + (!state.hiddenMaps.has(k) ? "checked" : "") + ' /> ' + tField(state.maps[k], "name") + '</label>').join("");
-  els.settingsModal.classList.remove("hidden");
 }
 
 function tField(obj, base) {
@@ -665,7 +676,7 @@ function getUniqueMapQuests(mapObj) {
 function getAllTaskUidsAcrossMaps(taskId) {
   const all = [];
   for (const [mKey, mObj] of Object.entries(state.maps)) {
-    if (mKey === "no-map" || !mObj) continue;
+    if (mKey === "no-map" || mKey === "story-chapters" || !mObj) continue;
     (mObj.questObjectives || []).forEach((o, idx) => {
       if (o.taskId === taskId) all.push(getObjUid(mKey, o, idx));
     });
@@ -770,19 +781,25 @@ function renderQuestList() {
       e.stopPropagation();
       if (chk.checked) {
         state.selectedQuests.add(q.taskId); state.completedQuests.delete(q.taskId);
-        if (allUids.every(id => state.completedObjectives.has(id))) for (const id of allUids) state.completedObjectives.delete(id);
+        if (q.objectives.every((o, i) => isObjDone(state.currentMapKey, o, i))) {
+          for (const id of allUids) state.completedObjectives.delete(id);
+          for (const o of q.objectives) state.completedObjectives.delete(getStableObjKey(state.currentMapKey, o));
+        }
       } else {
         state.selectedQuests.delete(q.taskId);
       }
       savePrefs(); renderQuestList(); renderPacklist(); renderMarkers();
     };
+	
     doneBtn.onclick = (e) => {
       e.stopPropagation();
       if (isDone) {
         state.completedQuests.delete(q.taskId); state.selectedQuests.add(q.taskId);
         for (const id of allUids) state.completedObjectives.delete(id);
+        for (const o of q.objectives) state.completedObjectives.delete(getStableObjKey(state.currentMapKey, o));
       } else {
         for (const id of allUids) state.completedObjectives.add(id);
+        for (const o of q.objectives) state.completedObjectives.add(getStableObjKey(state.currentMapKey, o));
         const globalUids = typeof getAllTaskUidsAcrossMaps === "function" ? getAllTaskUidsAcrossMaps(q.taskId) : allUids;
         if (globalUids.length > 0 && globalUids.every(id => state.completedObjectives.has(id))) {
           state.completedQuests.add(q.taskId); state.selectedQuests.delete(q.taskId);
@@ -790,6 +807,7 @@ function renderQuestList() {
       }
       savePrefs(); renderQuestList(); renderPacklist(); renderMarkers();
     };
+	
     item.onclick = () => {
       if (!isSel) {
         state.selectedQuests.add(q.taskId); state.completedQuests.delete(q.taskId);
@@ -830,7 +848,7 @@ function renderQuestList() {
   }
 }
 function findQuestForDossier(taskId, preferredMapKey) {
-  const tryMaps = [preferredMapKey, state.currentMapKey, "no-map", ...Object.keys(state.maps)].filter(Boolean);
+  const tryMaps = [preferredMapKey, state.currentMapKey, "no-map", "story-chapters", ...Object.keys(state.maps)].filter(Boolean);
   for (const mk of tryMaps) {
     const mObj = state.maps[mk];
     if (!mObj) continue;
@@ -852,7 +870,7 @@ function findQuestForDossier(taskId, preferredMapKey) {
 
 function collectPacklistForSelectedQuests(mapObj) {
   const keysMap = new Map(), itemsMap = new Map(), seen = new Set();
-  const scope = (state.currentMapKey === "no-map") ? "all" : state.packMapScope;
+  const scope = (state.currentMapKey === "no-map" || state.currentMapKey === "story-chapters") ? "all" : state.packMapScope;
 
   const knownKeyDetails = new Map();
   const keyPrimaryMap = new Map();
@@ -1283,8 +1301,8 @@ function renderPacklist() {
   const isDe = state.lang === "de";
   ensurePacklistControls();
 
-  const scopeBtn = document.getElementById("packScopeToggleBtn"), groupBtn = document.getElementById("packGroupToggleBtn");
-  if (scopeBtn) { const isNoMap = state.currentMapKey === "no-map"; scopeBtn.disabled = isNoMap; scopeBtn.textContent = (isNoMap || state.packMapScope === "all") ? (isDe ? "🌐 Alle Maps" : "🌐 All Maps") : (isDe ? "📍 Nur diese Map" : "📍 This Map"); }
+    const scopeBtn = document.getElementById("packScopeToggleBtn"), groupBtn = document.getElementById("packGroupToggleBtn");
+  if (scopeBtn) { const isNoMap = (state.currentMapKey === "no-map" || state.currentMapKey === "story-chapters"); scopeBtn.disabled = isNoMap; scopeBtn.textContent = (isNoMap || state.packMapScope === "all") ? (isDe ? "🌐 Alle Maps" : "🌐 All Maps") : (isDe ? "📍 Nur diese Map" : "📍 This Map"); }
   if (groupBtn) groupBtn.textContent = state.packGroupBy === "quest" ? (isDe ? "📋 Nach Quest" : "📋 By Quest") : (isDe ? "🗺️ Nach Karte" : "🗺️ By Map");
 
   const { keysMap, itemsMap } = collectPacklistForSelectedQuests(mapObj);
@@ -1550,37 +1568,120 @@ function renderMarkers() {
     taskUidsMap.get(o.taskId).push(getObjUid(state.currentMapKey, o, i));
   });
 
-  if (state.currentMapKey !== "no-map") {
-    document.querySelectorAll("#noMapQuestBoard").forEach(el => el.remove());
-  }
-  if (state.currentMapKey === "no-map") {
-    const board = document.createElement("div");
-    board.id = "noMapQuestBoard";
-    board.style.cssText = "position:absolute;inset:0;overflow-y:auto;padding:24px;z-index:20;background:#0b0e14;color:#e2e8f0;pointer-events:auto;";
-    const selQuests = getUniqueMapQuests(mapObj).filter(q => state.selectedQuests.has(q.taskId));
-    if (!selQuests.length) {
-      board.innerHTML = isDe
+  const isBoardMap = (state.currentMapKey === "no-map" || state.currentMapKey === "story-chapters");
+  document.querySelectorAll("#noMapQuestBoard").forEach(el => el.remove());
+  if (isBoardMap) {
+  const isStory = state.currentMapKey === "story-chapters";
+  const board = document.createElement("div");
+  board.id = "noMapQuestBoard";
+  board.style.cssText = "position:absolute;inset:0;overflow-y:auto;padding:24px;z-index:20;background:#0b0e14;color:#e2e8f0;pointer-events:auto;";
+  const selQuests = getUniqueMapQuests(mapObj).filter(q => state.selectedQuests.has(q.taskId));
+  if (!selQuests.length) {
+    board.innerHTML = isStory
+      ? (isDe
+        ? '<div style="max-width:680px;margin:60px auto;text-align:center;background:#111827;border:1px solid #1e293b;border-radius:12px;padding:28px;"><h2 style="margin:0 0 8px;color:#38bdf8;">📖 Story-Kapitel (Tarkov 1.0)</h2><p style="color:#94a3b8;margin:0;">Wähle links eines der 10 Story-Kapitel aus (z. B. Tour, Falling Skies, Batya, The Ticket, Boreas), um hier alle Schritte, Referenzbilder und den kompletten Walkthrough zu sehen.</p></div>'
+        : '<div style="max-width:680px;margin:60px auto;text-align:center;background:#111827;border:1px solid #1e293b;border-radius:12px;padding:28px;"><h2 style="margin:0 0 8px;color:#38bdf8;">📖 Story Chapters (Tarkov 1.0)</h2><p style="color:#94a3b8;margin:0;">Select any of the 10 story chapters on the left (e.g. Tour, Falling Skies, Batya, The Ticket, Boreas) to view all steps, reference photos, and the full walkthrough here.</p></div>')
+      : (isDe
         ? '<div style="max-width:680px;margin:60px auto;text-align:center;background:#111827;border:1px solid #1e293b;border-radius:12px;padding:28px;"><h2 style="margin:0 0 8px;color:#38bdf8;">🌐 Quests ohne feste Karte</h2><p style="color:#94a3b8;margin:0;">Wähle links in der Liste beliebig viele Quests aus (z. B. Gunsmith, Collector, Survivalist Path), um hier alle Teilziele, Belohnungen und Guides zu sehen.</p></div>'
-        : '<div style="max-width:680px;margin:60px auto;text-align:center;background:#111827;border:1px solid #1e293b;border-radius:12px;padding:28px;"><h2 style="margin:0 0 8px;color:#38bdf8;">🌐 Quests Without Fixed Map</h2><p style="color:#94a3b8;margin:0;">Select any quests on the left (e.g. Gunsmith, Collector, Survivalist Path) to view all objectives, rewards, and guides here.</p></div>';
-    } else {
+        : '<div style="max-width:680px;margin:60px auto;text-align:center;background:#111827;border:1px solid #1e293b;border-radius:12px;padding:28px;"><h2 style="margin:0 0 8px;color:#38bdf8;">🌐 Quests Without Fixed Map</h2><p style="color:#94a3b8;margin:0;">Select any quests on the left (e.g. Gunsmith, Collector, Survivalist Path) to view all objectives, rewards, and guides here.</p></div>');
+  } else {
+      const detectMapBadges = (txt) => {
+        const badges = [];
+        const checks = [
+          [/\bcustoms\b/i, "Customs"], [/\bwoods\b/i, "Woods"], [/\bshoreline\b/i, "Shoreline"],
+          [/\binterchange\b/i, "Interchange"], [/\breserve\b/i, "Reserve"], [/\blighthouse\b/i, "Lighthouse"],
+          [/\bstreets\b/i, "Streets"], [/\bground zero\b/i, "Ground Zero"], [/\bfactory\b/i, "Factory"],
+          [/\bthe lab\b|\blabs\b/i, "The Lab"], [/\blabyrinth\b/i, "Labyrinth"], [/\bicebreaker\b/i, "Icebreaker"]
+        ];
+        for (const [rx, lbl] of checks) if (rx.test(txt)) badges.push(lbl);
+        return badges;
+      };
+      const prettyImgLabel = (src) => {
+        const raw = decodeURIComponent((src || "").split("/").pop() || "").replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " ").trim();
+        return raw.length > 34 ? raw.slice(0, 32) + "…" : raw;
+      };
+
+      const formatStepDesc = (raw) => {
+        const s = (raw || "").trim();
+        const mOpt = s.match(/^(.+?)\s*(\(optional\)\.?)\s+(.+)$/i);
+        if (mOpt) {
+          return '<div>' + mOpt[1] + '</div><div style="margin-top:3px;padding-left:14px;font-size:0.79rem;color:#94a3b8;">↳ <span style="color:#fbbf24;font-weight:600;">(Optional)</span> ' + mOpt[3] + '</div>';
+        }
+        const parts = s.split(/\.\s+(?=[A-ZÄÖÜ(])/);
+        if (parts.length > 1) {
+          const sub = parts.slice(1).map(p => '<div style="margin-top:3px;padding-left:14px;font-size:0.79rem;color:#94a3b8;">↳ ' + p + '</div>').join("");
+          return '<div>' + parts[0] + '</div>' + sub;
+        }
+        return s;
+      };
+
       const cards = selQuests.map(q => {
         const first = q.objectives.at(0) || {};
-        const objHtml = q.objectives.map(o => '<div style="padding:4px 0;color:' + (state.completedObjectives.has(o._uid) ? '#64748b;text-decoration:line-through' : '#e2e8f0') + ';">• ' + tField(o, 'description') + '</div>').join('');
-        const rwHtml = (first.rewards || []).length ? '<div style="margin-top:8px;font-size:0.78rem;color:#4ade80;"><strong>' + (isDe ? 'Belohnung:' : 'Rewards:') + '</strong> ' + (first.rewards || []).slice(0, 5).join(' • ') + '</div>' : '';
+        let openCount = 0;
+        const rowsHtml = q.objectives.map((o, idx) => {
+          const done = isObjDone(state.currentMapKey, o, idx);
+          if (!done) openCount++;
+          const desc = tField(o, "description");
+          const badges = detectMapBadges((o.description_en || "") + " " + desc);
+          const badgeHtml = badges.map(b => '<span style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:4px;padding:1px 6px;font-size:0.7rem;margin-left:6px;white-space:nowrap;">📍 ' + b + '</span>').join("");
+          return (
+            '<label data-board-task="' + q.taskId + '" data-board-idx="' + idx + '" style="display:flex;align-items:flex-start;gap:8px;padding:7px 10px;border-radius:7px;background:' + (done ? 'rgba(15,23,42,0.45)' : '#0f172a') + ';border:1px solid ' + (done ? '#1e293b' : '#263348') + ';cursor:pointer;color:' + (done ? '#64748b;text-decoration:line-through' : '#f1f5f9') + ';">' +
+              '<input type="checkbox" ' + (done ? 'checked' : '') + ' style="margin-top:3px;accent-color:#38bdf8;cursor:pointer;" />' +
+              '<span style="color:#64748b;font-weight:700;font-size:0.76rem;min-width:26px;margin-top:1px;">#' + (idx + 1) + '</span>' +
+              '<div style="flex:1;line-height:1.38;">' + formatStepDesc(desc) + badgeHtml + '</div>' +
+            '</label>'
+          );
+        }).join("");
+
+        const objHtml = '<div style="display:flex;flex-direction:column;gap:5px;">' + rowsHtml + '</div>';
+        const rwHtml = (first.rewards || []).length ? '<div style="margin-top:10px;padding:7px 10px;background:rgba(20,83,45,0.2);border:1px solid #166534;border-radius:7px;font-size:0.78rem;color:#4ade80;"><strong>' + (isDe ? '🎁 Belohnung:' : '🎁 Rewards:') + '</strong> ' + (first.rewards || []).slice(0, 6).join(' • ') + '</div>' : '';
         const imgs = [...new Set(q.objectives.flatMap(o => o.wikiImages || []))];
-        const imgHtml = imgs.length ? '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">' + imgs.map(src => '<img class="nomap-thumb" src="' + encodeURI(src) + '" style="width:132px;height:82px;object-fit:cover;border-radius:6px;border:1px solid #334155;cursor:pointer;" />').join('') + '</div>' : '';
-        const gdHtml = first.wikiGuide ? '<div style="margin-top:8px;padding:10px 12px;background:#0f172a;border-left:3px solid #38bdf8;border-radius:6px;">' + (typeof formatGuideStructured === 'function' ? formatGuideStructured(tField(first, "wikiGuide")) : tField(first, "wikiGuide")) + '</div>' : '';
-        return '<div style="background:#111827;border:1px solid #1e293b;border-radius:10px;padding:14px 16px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><strong style="color:#f8fafc;font-size:0.98rem;">' + q.name + '</strong><span style="font-size:0.75rem;color:#38bdf8;background:#0f172a;padding:2px 8px;border-radius:99px;">' + q.traderName + '</span></div><div style="font-size:0.83rem;">' + objHtml + '</div>' + imgHtml + rwHtml + gdHtml + '</div>';
+        const imgHtml = imgs.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px;margin-top:12px;">' + imgs.map(src => '<div style="background:#0f172a;border:1px solid #334155;border-radius:7px;overflow:hidden;cursor:pointer;"><img class="nomap-thumb" src="' + encodeURI(src) + '" style="width:100%;height:88px;object-fit:cover;display:block;" /><div style="padding:3px 6px;font-size:0.68rem;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' + prettyImgLabel(src) + '">' + prettyImgLabel(src) + '</div></div>').join('') + '</div>' : '';
+        const gdHtml = first.wikiGuide ? '<div style="margin-top:12px;padding:12px 14px;background:#0f172a;border-left:3px solid #38bdf8;border-radius:7px;line-height:1.5;font-size:0.82rem;">' + (typeof formatGuideStructured === 'function' ? formatGuideStructured(tField(first, "wikiGuide")) : tField(first, "wikiGuide")) + '</div>' : '';
+        return '<div style="background:#111827;border:1px solid #1e293b;border-radius:10px;padding:16px 18px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #1e293b;"><strong style="color:#f8fafc;font-size:1.05rem;">' + q.name + '</strong><span style="font-size:0.75rem;color:#38bdf8;background:#0f172a;border:1px solid #334155;padding:2px 10px;border-radius:99px;">' + q.traderName + ' • ' + openCount + '/' + q.objectives.length + (isDe ? ' offen' : ' left') + '</span></div><div style="font-size:0.83rem;">' + objHtml + '</div>' + imgHtml + rwHtml + gdHtml + '</div>';
       }).join('');
-      board.innerHTML = '<div style="max-width:920px;margin:0 auto;display:grid;gap:14px;"><h2 style="margin:0;color:#38bdf8;font-size:1.15rem;">' + (isDe ? '🌐 Aktive Quests ohne feste Karte (' : '🌐 Active Global / Multi-Map Quests (') + selQuests.length + ')</h2>' + cards + '</div>';
+      const boardTitle = isStory
+        ? (isDe ? '📖 Aktive Story-Kapitel (' : '📖 Active Story Chapters (')
+        : (isDe ? '🌐 Aktive Quests ohne feste Karte (' : '🌐 Active Global / Multi-Map Quests (');
+      board.innerHTML = '<div style="max-width:980px;margin:0 auto;display:grid;gap:16px;"><h2 style="margin:0;color:#38bdf8;font-size:1.15rem;">' + boardTitle + selQuests.length + ')</h2>' + cards + '</div>';
+      board.querySelectorAll("label[data-board-task]").forEach(lbl => {
+        const chk = lbl.querySelector("input");
+        if (!chk) return;
+        chk.onchange = () => {
+          const prevScroll = board.scrollTop;
+          const tId = lbl.dataset.boardTask;
+          const oIdx = Number(lbl.dataset.boardIdx);
+          const qObj = selQuests.find(x => x.taskId === tId);
+          const targetO = qObj?.objectives[oIdx];
+          if (qObj && targetO) {
+            const allU = qObj.objectives.flatMap(x => x._allUids || [x._uid]);
+            toggleSingleObjective(tId, targetO._uid, allU, targetO._allUids, targetO, state.currentMapKey);
+            const newBoard = document.getElementById("noMapQuestBoard");
+            if (newBoard) newBoard.scrollTop = prevScroll;
+          }
+        };
+      });
     }
     els.mapStage.appendChild(board);
     return;
   }
 
+  const SVG_NS = "http" + "://www.w3.org/2000/svg";
+  let zoneSvg = document.getElementById("questZoneSvgLayer");
+  if (!zoneSvg) {
+    zoneSvg = document.createElementNS(SVG_NS, "svg");
+    zoneSvg.id = "questZoneSvgLayer";
+    zoneSvg.style.cssText = "position:absolute;inset:0;width:100%;height:100%;z-index:12;pointer-events:none;";
+    els.mapContainer.appendChild(zoneSvg);
+  }
+  zoneSvg.setAttribute("viewBox", rawVb);
+  zoneSvg.setAttribute("preserveAspectRatio", "none");
+  zoneSvg.innerHTML = "";
+
   const renderedQuestPins = new Map();
   allQuestObjs.forEach((obj, idx) => {
     const uid = getObjUid(state.currentMapKey, obj, idx);
+    if (obj.px == null || obj.py == null) return;
     if (!state.selectedQuests.has(obj.taskId) || isObjDone(state.currentMapKey, obj, idx) || state.completedQuests.has(obj.taskId) || !isOnCurrentFloor(obj.floor)) return;
     const pinKey = obj.taskId + "::" + (obj.objectiveId || (obj.description_en || obj.description_de || "").trim().toLowerCase()) + "::" + (obj.floor || "");
     if (renderedQuestPins.has(pinKey)) {
@@ -1589,6 +1690,26 @@ function renderMarkers() {
     }
     const pinGroup = { uids: [uid] };
     renderedQuestPins.set(pinKey, pinGroup);
+
+    if (Array.isArray(obj.polygon) && obj.polygon.length >= 3) {
+      const ptsStr = obj.polygon
+        .map(pt => {
+          const x = useSat && pt.sat_px !== undefined ? pt.sat_px : pt.px;
+          const y = useSat && pt.sat_py !== undefined ? pt.sat_py : pt.py;
+          return (x !== undefined && y !== undefined) ? (x + "," + y) : null;
+        })
+        .filter(Boolean)
+        .join(" ");
+      if (ptsStr) {
+        const polyEl = document.createElementNS(SVG_NS, "polygon");
+        polyEl.setAttribute("points", ptsStr);
+        polyEl.setAttribute("fill", "rgba(56, 189, 248, 0.16)");
+        polyEl.setAttribute("stroke", "#38bdf8");
+        polyEl.setAttribute("stroke-width", String(Math.max(vbW, vbH) * 0.0022));
+        polyEl.setAttribute("stroke-dasharray", String(Math.max(vbW, vbH) * 0.006));
+        zoneSvg.appendChild(polyEl);
+      }
+    }
     const qTaskName = tField(obj, "taskName");
     const qBodyTxt = tField(obj, "description");
     const allTaskObjs = Object.values(state.maps).flatMap(m => (m?.questObjectives || []).filter(o => o.taskId === obj.taskId));
@@ -1814,6 +1935,12 @@ function setupEvents() {
     state.lang = state.lang === "de" ? "en" : "de";
     els.langToggle.textContent = state.lang.toUpperCase();
     applyStaticI18n();
+    const oldSyncBox = document.getElementById("liveSyncSettingsBox");
+    if (oldSyncBox) {
+      oldSyncBox.remove();
+      ensureLiveSyncSettingsUI();
+      updateLiveSyncStatusLabel(liveSyncState.found, liveSyncState.logsDir);
+    }
     savePrefs(); populateMapSelect(); loadMap(state.currentMapKey, true);
     updateRaidStatusPill();
   };
@@ -2034,7 +2161,8 @@ function ensureLiveSyncSettingsUI() {
     '<div style="display:flex;gap:6px;">' +
       '<input type="text" id="inpLiveSyncCustomDir" placeholder="' + (isDe ? 'Optional: Eigener Pfad zum Tarkov Logs-Ordner...' : 'Optional: Custom path to Tarkov Logs folder...') + '" style="flex:1;background:#0f172a;border:1px solid #334155;color:#f1f5f9;border-radius:6px;padding:5px 8px;font-size:0.76rem;">' +
       '<button type="button" id="btnSaveLiveSyncDir" class="btn-small" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;">' + (isDe ? 'Pfad prüfen' : 'Check Path') + '</button>' +
-    '</div>';
+    '</div>' +
+    '<button type="button" id="btnForceLogResync" class="btn-small" style="background:#1e293b;color:#4ade80;border:1px solid #166534;margin-top:2px;">' + (isDe ? '🔄 Quests aus Tarkov-Logs neu abgleichen' : '🔄 Re-Sync Quests from Tarkov Logs') + '</button>';
   footer.parentElement.insertBefore(box, footer);
   const chkEn = document.getElementById("chkLiveSyncEnabled"), chkMap = document.getElementById("chkLiveSyncAutoMap");
   const chkFac = document.getElementById("chkLiveSyncAutoFaction"), chkRaid = document.getElementById("chkLiveSyncAutoRaidMode");
@@ -2062,6 +2190,79 @@ function ensureLiveSyncSettingsUI() {
       const res = await r.json();
       updateLiveSyncStatusLabel(res.found, res.logsDir);
       if (res.found) pollTarkovLiveSync(true);
+    } catch (e) {}
+  };
+  document.getElementById("btnForceLogResync").onclick = async () => {
+    const de = state.lang === "de";
+    try {
+      const qs = "?map=" + encodeURIComponent(state.currentMapKey || "") + "&delss=0";
+      const r = await fetch("/api/live-sync" + qs, { cache: "no-store" });
+      if (!r.ok) return;
+      const data = await r.json();
+      if (!data.found) {
+        alert(de ? "Tarkov Logs-Ordner wurde nicht gefunden." : "Tarkov Logs folder not found.");
+        return;
+      }
+      const taskNameLookup = new Map();
+      for (const mObj of Object.values(state.maps || {})) {
+        for (const o of mObj?.questObjectives || []) {
+          if (o.taskId && !taskNameLookup.has(o.taskId)) {
+            const dn = (o.taskName_de || "").trim();
+            const en = (o.taskName_en || "").trim();
+            const lbl = de
+              ? (dn && en && dn.toLowerCase() !== en.toLowerCase() ? dn + " (" + en + ")" : (dn || en || o.taskId))
+              : (en || dn || o.taskId);
+            taskNameLookup.set(o.taskId, lbl);
+          }
+        }
+      }
+      const allLogTasks = new Set([...(data.started || []), ...(data.completed || [])]);
+      const implicitlyDone = new Set(data.completed || []);
+      let addedPrereq = true;
+      while (addedPrereq) {
+        addedPrereq = false;
+        for (const mObj of Object.values(state.maps || {})) {
+          for (const o of mObj?.questObjectives || []) {
+            if (o.taskId && (allLogTasks.has(o.taskId) || implicitlyDone.has(o.taskId))) {
+              for (const pr of o.prerequisites || []) {
+                if (pr.taskId && !implicitlyDone.has(pr.taskId)) {
+                  implicitlyDone.add(pr.taskId);
+                  addedPrereq = true;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      const reactivatedNames = [];
+      for (const qid of data.started || []) {
+        if (implicitlyDone.has(qid)) continue;
+        if (!taskNameLookup.has(qid)) continue;
+        const wasDone = state.completedQuests.has(qid) || areAllTaskObjsDone(qid);
+        state.completedQuests.delete(qid);
+        state.selectedQuests.add(qid);
+        if (wasDone) {
+          for (const uid of getAllTaskUidsAcrossMaps(qid)) state.completedObjectives.delete(uid);
+          for (const [mKey, mObj] of Object.entries(state.maps)) {
+            for (const o of mObj?.questObjectives || []) {
+              if (o.taskId === qid) state.completedObjectives.delete(getStableObjKey(mKey, o));
+            }
+          }
+          reactivatedNames.push(taskNameLookup.get(qid) || qid);
+        }
+      }
+      await pollTarkovLiveSync(true);
+      savePrefs(); renderQuestList(); renderPacklist(); renderMarkers();
+      if (reactivatedNames.length > 0) {
+        alert(de
+          ? ("✅ Log-Abgleich abgeschlossen! (" + reactivatedNames.length + " Quest(s) reaktiviert):\n\n• " + reactivatedNames.join("\n• ") + "\n\n(Einzelne Teilziele anderer laufender Quests blieben erhalten.)")
+          : ("✅ Log re-sync complete! (" + reactivatedNames.length + " quest(s) reactivated):\n\n• " + reactivatedNames.join("\n• ") + "\n\n(Individual objectives of other active quests were preserved.)"));
+      } else {
+        alert(de
+          ? "✅ Log-Abgleich abgeschlossen! Alle laufenden Quests sind bereits aktiv (einzelne Teilziele blieben erhalten)."
+          : "✅ Log re-sync complete! All active quests are already enabled (individual objectives were preserved).");
+      }
     } catch (e) {}
   };
 }

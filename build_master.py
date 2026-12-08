@@ -750,6 +750,7 @@ def build_master_json():
                     "wikiUrl": wiki_url,
                     "wikiImages": local_images
                 }
+                added_for_this_map = False
                 for zone in obj.get("zones", []):
                     z_map = zone.get("map")
                     is_match = (
@@ -762,12 +763,18 @@ def build_master_json():
                         if not pos and outline:
                             pos = {
                                 "x": sum(p["x"] for p in outline) / len(outline),
-                                "y": sum(p.get("y", 0) for p in outline) / len(outline),
+                                "y": min(p.get("y", 0) for p in outline),
                                 "z": sum(p["z"] for p in outline) / len(outline)
                             }
                         conv = convert_point_obj(pos, map_cfg, vb_info)
                         if conv:
                             poly_px = [convert_point_obj(p, map_cfg, vb_info) for p in outline]
+                            z_floor = "Third_Floor" if (map_cfg.get("key") == "factory" and pos and 5.2 <= pos.get("y", 0) < 6.2) else conv["floor"]
+                            if len(outline) >= 3 and norm_name not in ("the-lab", "the-labyrinth", "icebreaker"):
+                                span_x = max(p["x"] for p in outline) - min(p["x"] for p in outline)
+                                span_z = max(p["z"] for p in outline) - min(p["z"] for p in outline)
+                                if max(span_x, span_z) >= 25.0:
+                                    z_floor = map_cfg.get("svgLayer") or "Ground_Level"
                             entry = dict(base_quest_meta)
                             entry.update({
                                 "zoneId": zone.get("id"),
@@ -775,10 +782,60 @@ def build_master_json():
                                 "py": conv["py"],
                                 "sat_px": conv["sat_px"],
                                 "sat_py": conv["sat_py"],
-                                "floor": "Third_Floor" if (map_cfg.get("key") == "factory" and pos and 5.2 <= pos.get("y", 0) < 6.2) else conv["floor"],
-                                "polygon": [{"px": p["px"], "py": p["py"]} for p in poly_px if p]
+                                "floor": z_floor,
+                                "polygon": [{"px": p["px"], "py": p["py"], "sat_px": p["sat_px"], "sat_py": p["sat_py"]} for p in poly_px if p]
                             })
                             clean_quests.append(entry)
+                            added_for_this_map = True
+
+                for loc in obj.get("possibleLocations", []):
+                    l_map = loc.get("map")
+                    is_match = (
+                        (isinstance(l_map, str) and l_map == map_id) or
+                        (isinstance(l_map, dict) and (l_map.get("normalizedName") == norm_name or l_map.get("id") == map_id))
+                    )
+                    if is_match:
+                        for p in loc.get("positions", []):
+                            conv = convert_point_obj(p, map_cfg, vb_info)
+                            if conv:
+                                entry = dict(base_quest_meta)
+                                entry.update({
+                                    "px": conv["px"],
+                                    "py": conv["py"],
+                                    "sat_px": conv["sat_px"],
+                                    "sat_py": conv["sat_py"],
+                                    "floor": conv["floor"],
+                                    "polygon": []
+                                })
+                                clean_quests.append(entry)
+                                added_for_this_map = True
+
+                if not added_for_this_map:
+                    obj_maps = obj.get("maps") or []
+                    task_map = task.get("map")
+                    has_any_coords = bool(obj.get("zones") or obj.get("possibleLocations"))
+                    matches_obj_map = any(
+                        (isinstance(om, str) and om == map_id) or
+                        (isinstance(om, dict) and (om.get("normalizedName") == norm_name or om.get("id") == map_id))
+                        for om in obj_maps
+                    )
+                    matches_task_map = (
+                        not obj_maps and not has_any_coords and (
+                            (isinstance(task_map, str) and task_map == map_id) or
+                            (isinstance(task_map, dict) and (task_map.get("normalizedName") == norm_name or task_map.get("id") == map_id))
+                        )
+                    )
+                    if matches_obj_map or matches_task_map:
+                        entry = dict(base_quest_meta)
+                        entry.update({
+                            "px": None,
+                            "py": None,
+                            "sat_px": None,
+                            "sat_py": None,
+                            "floor": map_cfg.get("svgLayer") or "Ground_Level",
+                            "polygon": []
+                        })
+                        clean_quests.append(entry)
 
                 for loc in obj.get("possibleLocations", []):
                     l_map = loc.get("map")

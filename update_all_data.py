@@ -169,8 +169,14 @@ def update_wiki_quests_and_images(session, download_new_wiki_pages=True):
                 raise ValueError(f"Rate-limited by Wiki (HTTP {r.status_code}) - try again in a few minutes")
             links = r.json().get("parse", {}).get("links", [])
             ignore = {"Quests", "Traders", "Hideout", "Kappa", "Lightkeeper", "Events", "Skill"}
-            titles = sorted({l["*"] for l in links if l.get("ns") == 0 and "exists" in l and l.get("*") not in ignore})
-            new_titles = [t for t in titles if t.strip().lower() not in wiki_by_name and t not in checked_set]
+            STORY_CHAPTERS = {
+                "Tour", "Falling Skies", "They Are Already Here", "Batya",
+                "Accidental Witness", "Blue Fire", "The Unheard",
+                "The Labyrinth", "The Ticket", "Boreas"
+            }
+            story_low = {s.lower() for s in STORY_CHAPTERS}
+            titles = sorted({l["*"] for l in links if l.get("ns") == 0 and "exists" in l and l.get("*") not in ignore} | STORY_CHAPTERS)
+            new_titles = [t for t in titles if t.strip().lower() not in wiki_by_name and (t not in checked_set or t.strip().lower() in story_low)]
             if not new_titles:
                 print(f"  {RED}[OK]{RESET} All Wiki quests are already up to date (cache active).")
             else:
@@ -184,19 +190,22 @@ def update_wiki_quests_and_images(session, download_new_wiki_pages=True):
                         html = pr.json().get("parse", {}).get("text", {}).get("*", "")
                         soup = BeautifulSoup(html, "html.parser")
                         infobox = soup.find("table", class_="va-infobox")
-                        if not infobox or not soup.find(id="Objectives"):
+                        is_story = t.strip().lower() in story_low
+                        if (not infobox and not is_story) or not soup.find(id="Objectives"):
                             continue
                         q_info = {
                             "Name": t, "URL": "https" + ":" + f"//{FANDOM_HOST}/wiki/{t.replace(' ', '_')}",
-                            "Infobox": {}, "Requirements": [], "Objectives": [], "Rewards": [], "Guide": ""
+                            "Infobox": ({"Given by": "Story Chapter"} if is_story else {}),
+                            "Requirements": [], "Objectives": [], "Rewards": [], "Guide": ""
                         }
-                        for row in infobox.find_all("tr"):
-                            lbl = row.find("td", class_="va-infobox-label")
-                            val = row.find("td", class_="va-infobox-content")
-                            if lbl and val:
-                                q_info["Infobox"][lbl.get_text(" ", strip=True)] = " | ".join(
-                                    [ln.strip() for ln in val.get_text("\n").split("\n") if ln.strip()]
-                                )
+                        if infobox:
+                            for row in infobox.find_all("tr"):
+                                lbl = row.find("td", class_="va-infobox-label")
+                                val = row.find("td", class_="va-infobox-content")
+                                if lbl and val:
+                                    q_info["Infobox"][lbl.get_text(" ", strip=True)] = " | ".join(
+                                        [ln.strip() for ln in val.get_text("\n").split("\n") if ln.strip()]
+                                    )
                         content = soup.find("div", class_="mw-parser-output")
                         if content:
                             cur = ""
@@ -550,14 +559,23 @@ def enrich_no_map_and_images(master_data, session=None, mode="pve"):
         for m in master_data.values() for o in m.get("questObjectives", [])
     } | {re.sub(r"\s*\[PVE ZONE\]\s*$", "", o.get("taskName_en", ""), flags=re.I).strip().lower() for o in objs}
 
+    STORY_CHAPTER_NAMES = {
+        "tour", "falling skies", "they are already here", "batya",
+        "accidental witness", "blue fire", "the unheard",
+        "the labyrinth", "the ticket", "boreas"
+    }
+    story_objs = []
+
     for i, q in enumerate(wiki_list):
         qname = (q.get("Name") or "").strip()
         if not qname or qname.lower() in all_present_names or q.get("Infobox", {}).get("Location") == "Arena":
             continue
-        given = (q.get("Infobox", {}).get("Given by") or "Quest").strip()
+        is_story_ch = qname.lower() in STORY_CHAPTER_NAMES
+        given = "Story Chapter" if is_story_ch else (q.get("Infobox", {}).get("Given by") or "Quest").strip()
+        target_bucket = story_objs if is_story_ch else objs
         wiki_url = "https" + ":" + f"//{FANDOM_HOST}/wiki/{qname.replace(' ', '_')}"
         for j, obj_txt in enumerate(q.get("Objectives") or [qname]):
-            objs.append({
+            target_bucket.append({
                 "taskId": "wiki_" + qname.lower().replace(" ", "_"), "objectiveId": f"wiki_{i}_{j}",
                 "taskName_en": qname, "taskName_de": qname, "description_en": obj_txt, "description_de": obj_txt,
                 "trader": {"id": tr_map.get(given.lower(), given), "name_en": given, "name_de": given},
@@ -589,6 +607,13 @@ def enrich_no_map_and_images(master_data, session=None, mode="pve"):
         "svgFile": "", "viewBox": "0 0 1000 1000", "defaultFloor": "Ground_Level",
         "floors": [], "extracts": [], "transits": [], "bpDocs": [], "spawns": [], "locks": [], "bosses": [],
         "questObjectives": objs
+    }
+    
+    master_data["story-chapters"] = {
+        "key": "story-chapters", "name_de": "📖 Story-Kapitel (1.0)", "name_en": "📖 Story Chapters (1.0)",
+        "svgFile": "", "viewBox": "0 0 1000 1000", "defaultFloor": "Ground_Level",
+        "floors": [], "extracts": [], "transits": [], "bpDocs": [], "spawns": [], "locks": [], "bosses": [],
+        "questObjectives": story_objs
     }
 
     folders = {f.lower(): f for f in os.listdir(QUEST_IMG_DIR) if os.path.isdir(os.path.join(QUEST_IMG_DIR, f)) and f != "Gunsmith_Icons"} if os.path.exists(QUEST_IMG_DIR) else {}
@@ -650,11 +675,31 @@ def _unmask_terms(txt, placeholders):
 
 def _google_gtx_translate(session, text):
     url = "https" + ":" + "//translate.googleapis" + ".com/translate_a/single"
-    params = {"client": "gtx", "sl": "en", "tl": "de", "dt": "t", "q": text}
-    r = session.get(url, params=params, timeout=15)
-    r.raise_for_status()
-    data = r.json()
-    return "".join(seg[0] for seg in (data[0] or []) if seg and seg[0])
+    if len(text) <= 2800:
+        params = {"client": "gtx", "sl": "en", "tl": "de", "dt": "t", "q": text}
+        r = session.get(url, params=params, timeout=15)
+        r.raise_for_status()
+        data = r.json()
+        return "".join(seg[0] for seg in (data[0] or []) if seg and seg[0])
+
+    chunks, cur = [], ""
+    for line in text.split("\n"):
+        if cur and len(cur) + len(line) + 1 > 2800:
+            chunks.append(cur)
+            cur = line
+        else:
+            cur = (cur + "\n" + line) if cur else line
+    if cur:
+        chunks.append(cur)
+    out = []
+    for ch in chunks:
+        params = {"client": "gtx", "sl": "en", "tl": "de", "dt": "t", "q": ch}
+        r = session.get(url, params=params, timeout=15)
+        r.raise_for_status()
+        data = r.json()
+        out.append("".join(seg[0] for seg in (data[0] or []) if seg and seg[0]))
+        time.sleep(0.15)
+    return "\n".join(out)
 
 def _is_untranslated(d_de, d_en):
     a = re.sub(r"[^a-zA-Z0-9äöüÄÖÜß]+", "", d_de or "").lower()
@@ -676,7 +721,7 @@ def auto_translate_missing_de(master_data):
             if _is_untranslated(d_de_clean, d_en_clean):
                 todo.append(d_en_clean)
             g_en = (o.get("wikiGuide") or "").strip()
-            if g_en and len(g_en) <= 4500:
+            if g_en:
                 todo.append(g_en)
 
     unique_missing = sorted({t for t in todo if t not in cache})

@@ -192,7 +192,7 @@ def init_gps_calibration():
             if aff_abs or aff_sat:
                 _GPS_CALIBRATION[mkey] = {"abs": aff_abs, "sat": aff_sat, "floors": floor_avg}
     except Exception as e:
-        write_live_log(f"GPS-Kalibrierung Warnung: {e}")
+        write_live_log(f"GPS calibration warning: {e}")
 
 SCREENSHOT_GPS_RE = re.compile(
     r'_(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)_'
@@ -427,7 +427,7 @@ def scan_eft_logs(logs_dir, is_custom=False, write_debug=False, active_map_hint=
     state_sig = (result["inRaid"], result["lastMap"], result["lastFaction"], len(started_set), len(completed_set), len(zones_set))
     if write_debug or _LAST_LOGGED_STATE.get("sig") != state_sig:
         _LAST_LOGGED_STATE["sig"] = state_sig
-        write_live_log(f"Sync-Update ({active_pid}) -> inRaid={result['inRaid']} | Map={result['lastMap']} | Side={result['lastFaction']} | Aktiv={len(started_set)} | Erledigt={len(completed_set)} | Marker={len(zones_set)}")
+        write_live_log(f"Sync-Update ({active_pid}) -> inRaid={result['inRaid']} | Map={result['lastMap']} | Side={result['lastFaction']} | Active={len(started_set)} | Completed={len(completed_set)} | Markers={len(zones_set)}")
     return result
 
 def save_server_backup(payload, is_auto=False):
@@ -441,7 +441,7 @@ def save_server_backup(payload, is_auto=False):
         for old_f in sorted(glob.glob(os.path.join(BACKUP_DIR, "AutoBackup_*.json")), key=os.path.getmtime)[:-15]:
             try: os.remove(old_f)
             except Exception: pass
-    write_live_log(f"Backup gespeichert: Backups/{fname}")
+    write_live_log(f"Backup saved: Backups/{fname}")
     return fpath
 
 def get_latest_server_backup():
@@ -505,8 +505,8 @@ if __name__ == "__main__":
     def _warm_start():
         init_gps_calibration()
         logs, is_c = detect_eft_logs_dir()
-        write_live_log(f"Server gestartet in: {BASE_DIR} (GPS-Maps kalibriert: {len(_GPS_CALIBRATION)})")
-        write_live_log(f"Tarkov Logs-Ordner: {logs if logs else 'Noch nicht gefunden'}")
+        write_live_log(f"Server started in: {BASE_DIR} (GPS maps calibrated: {len(_GPS_CALIBRATION)})")
+        write_live_log(f"Tarkov Logs folder: {logs if logs else 'Not found yet'}")
         scan_eft_logs(logs, is_c, write_debug=True)
     threading.Thread(target=_warm_start, daemon=True).start()
     server.serve_forever()
