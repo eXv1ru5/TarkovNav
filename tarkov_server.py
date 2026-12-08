@@ -499,11 +499,14 @@ class TarkovQuestieHandler(SimpleHTTPRequestHandler):
         self.send_error(404)
 
 if __name__ == "__main__":
-    init_gps_calibration()
-    logs, is_c = detect_eft_logs_dir()
-    write_live_log(f"Server gestartet in: {BASE_DIR} (GPS-Maps kalibriert: {len(_GPS_CALIBRATION)})")
-    write_live_log(f"Tarkov Logs-Ordner: {logs if logs else 'Noch nicht gefunden'}")
-    scan_eft_logs(logs, is_c, write_debug=True)
+    import threading
     server = ThreadingHTTPServer(("127.0.0.1", PORT), TarkovQuestieHandler)
     print(f"[Server] TarkovNav running on http://localhost:{PORT}")
+    def _warm_start():
+        init_gps_calibration()
+        logs, is_c = detect_eft_logs_dir()
+        write_live_log(f"Server gestartet in: {BASE_DIR} (GPS-Maps kalibriert: {len(_GPS_CALIBRATION)})")
+        write_live_log(f"Tarkov Logs-Ordner: {logs if logs else 'Noch nicht gefunden'}")
+        scan_eft_logs(logs, is_c, write_debug=True)
+    threading.Thread(target=_warm_start, daemon=True).start()
     server.serve_forever()
