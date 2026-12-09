@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import subprocess
 import sys
 import time
 import urllib.request
@@ -63,6 +64,15 @@ def apply_zip_update():
             updated += 1
 
     print(f"[OK] Update erfolgreich abgeschlossen ({updated} Dateien aktualisiert)!\n")
+    master_pve = os.path.join(BASE_DIR, "Tarkov_Map_Daten", "tarkov_master_maps_pve.json")
+    build_script = os.path.join(BASE_DIR, "build_master.py")
+    if os.path.exists(master_pve) and os.path.exists(build_script):
+        print("[*] Baue lokale Master-JSON mit den neuen Update-Regeln neu...")
+        try:
+            subprocess.run([sys.executable, build_script], cwd=BASE_DIR, check=False)
+            print("[OK] Master-JSON erfolgreich aktualisiert!\n")
+        except Exception as exc:
+            print(f"[!] Automatischer Rebuild uebersprungen: {exc}\n")
 
 def main():
     os.system("")

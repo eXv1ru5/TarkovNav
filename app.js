@@ -1109,15 +1109,41 @@ function renderQuestList() {
     const doneBtn = document.createElement("button");
     doneBtn.type = "button"; doneBtn.className = "quest-done-btn";
     doneBtn.textContent = isDone ? (isDe ? "✓ Erledigt" : "✓ Done") : "✓";
+    if (isDone && liveSyncState.enabled) {
+      doneBtn.title = isDe
+        ? "Auto-Sync aktiv: Zum manuellen Zurücksetzen erst in den Einstellungen (⚙️) deaktivieren."
+        : "Auto-Sync active: Disable it in Settings (⚙️) first to manually uncheck.";
+    }
+
+    const clearAllDoneKeysForQuest = () => {
+      state.completedQuests.delete(q.taskId);
+      for (const id of allUids) state.completedObjectives.delete(id);
+      for (const uid of getAllTaskUidsAcrossMaps(q.taskId)) state.completedObjectives.delete(uid);
+      for (const [mKey, mObj] of Object.entries(state.maps || {})) {
+        (mObj?.questObjectives || []).forEach((o, i) => {
+          if (o.taskId === q.taskId) {
+            state.completedObjectives.delete(getStableObjKey(mKey, o));
+            const tk0 = getTextObjKey(mKey, o);
+            const tkI = getTextObjKey(mKey, o, i);
+            if (tk0) state.completedObjectives.delete(tk0);
+            if (tkI) state.completedObjectives.delete(tkI);
+          }
+        });
+      }
+    };
 
     chk.onclick = (e) => {
       e.stopPropagation();
+      if (isDone && liveSyncState.enabled) {
+        chk.checked = false;
+        alert(isDe
+          ? "Auto-Sync ist aktiv! Deaktiviere 'Quests & Marker-Spots automatisch abhaken' in den Einstellungen (⚙️), um erledigte Quests manuell zurückzusetzen."
+          : "Auto-Sync is active! Disable 'Auto-activate & check off quests & spots' in Settings (⚙️) first to manually re-enable completed quests.");
+        return;
+      }
       if (chk.checked) {
-        state.selectedQuests.add(q.taskId); state.completedQuests.delete(q.taskId);
-        if (q.objectives.every((o, i) => isObjDone(state.currentMapKey, o, i))) {
-          for (const id of allUids) state.completedObjectives.delete(id);
-          for (const o of q.objectives) state.completedObjectives.delete(getStableObjKey(state.currentMapKey, o));
-        }
+        if (isDone) clearAllDoneKeysForQuest();
+        state.selectedQuests.add(q.taskId);
       } else {
         state.selectedQuests.delete(q.taskId);
       }
@@ -1127,9 +1153,14 @@ function renderQuestList() {
     doneBtn.onclick = (e) => {
       e.stopPropagation();
       if (isDone) {
-        state.completedQuests.delete(q.taskId); state.selectedQuests.add(q.taskId);
-        for (const id of allUids) state.completedObjectives.delete(id);
-        for (const o of q.objectives) state.completedObjectives.delete(getStableObjKey(state.currentMapKey, o));
+        if (liveSyncState.enabled) {
+          alert(isDe
+            ? "Auto-Sync ist aktiv! Deaktiviere 'Quests & Marker-Spots automatisch abhaken' in den Einstellungen (⚙️), um erledigte Quests manuell zurückzusetzen."
+            : "Auto-Sync is active! Disable 'Auto-activate & check off quests & spots' in Settings (⚙️) first to manually uncheck completed quests.");
+          return;
+        }
+        clearAllDoneKeysForQuest();
+        state.selectedQuests.add(q.taskId);
       } else {
         for (const id of allUids) state.completedObjectives.add(id);
         for (const o of q.objectives) state.completedObjectives.add(getStableObjKey(state.currentMapKey, o));
