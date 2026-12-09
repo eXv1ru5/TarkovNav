@@ -14,7 +14,7 @@
 
 </div>
 
-![TarkovNav Satellite Map, Live-GPS & Raid Packlist](docs/satmap.png)
+![TarkovNav Satellite Map, Live-GPS & Raid Packlist](docs/satmap.png?v=2)
 
 ---
 
@@ -34,9 +34,10 @@
 
 | | |
 | :---: | :---: |
-| **🗺️ Satellite Map & Raid Packlist**<br>![Satellite Map](docs/satmap.png) | **🔑 Key Spawns & Multi-Floor View**<br>![Key Spawns](docs/keyspawns.png) |
-| **📋 Quest Dossier & Spot Photos**<br>![Quest Dossier](docs/questdetails.png) | **🖼️ Structured Multi-Spot Galleries**<br>![Quest Gallery](docs/questdetails2.png) |
-| **🔧 Gunsmith Attachment Shopping List**<br>![Gunsmith Shopping List](docs/gunsmith.png) | **⚙️ Map Quality & Live-Sync Settings**<br>![Settings](docs/settings.png) |
+
+| **🗺️ Satellite Map & Raid Packlist**<br>![Satellite Map](docs/satmap.png?v=2) | **🔑 Key Spawns & Multi-Floor View**<br>![Key Spawns](docs/keyspawns.png?v=2) |
+| **📋 Quest Dossier & Spot Photos**<br>![Quest Dossier](docs/questdetails.png?v=2) | **🖼️ Structured Multi-Spot Galleries**<br>![Quest Gallery](docs/questdetails2.png?v=2) |
+| **🔧 Gunsmith Attachment Shopping List**<br>![Gunsmith Shopping List](docs/gunsmith.png?v=2) | **⚙️ Map Quality & Live-Sync Settings**<br>![Settings](docs/settings.png?v=2) |
 
 ---
 
