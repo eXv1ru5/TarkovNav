@@ -642,8 +642,19 @@ function updateStyleButtonLabel() {
 
 async function init() {
   applyUiTheme();
-  try { state.maps = await (await fetch(getMasterDataUrl())).json(); }
-  catch (err) { alert((state.lang === "de" ? "Fehler beim Laden der Master-JSON: " : "Error loading Master JSON: ") + err.message); return; }
+  let loadedMaps = null;
+  for (let attempt = 0; attempt < 15; attempt++) {
+    try {
+      const resp = await fetch(getMasterDataUrl(), { cache: "no-store" });
+      if (resp.ok) { loadedMaps = await resp.json(); break; }
+    } catch (e) {}
+    await new Promise(r => setTimeout(r, 700));
+  }
+  if (!loadedMaps) {
+    alert(state.lang === "de" ? "Fehler beim Laden der Master-JSON (Server antwortet nicht)." : "Error loading Master JSON (local server not responding).");
+    return;
+  }
+  state.maps = loadedMaps;
   for (const [mKey, mObj] of Object.entries(state.maps || {})) {
     (mObj?.questObjectives || []).forEach((o, idx) => {
       if (isObjDone(mKey, o, idx)) {
