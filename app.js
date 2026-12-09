@@ -1364,14 +1364,18 @@ function appendKeySpawnNavigator(container, keyObj, onRefreshPopup) {
     prevBtn.textContent = "◀"; prevBtn.disabled = spawns.length <= 1;
     prevBtn.onclick = async () => { await focusKeySpawn(keyObj, curIdx - 1); if (onRefreshPopup) onRefreshPopup(); };
 
-    const lbl = document.createElement("span");
+    const lbl = document.createElement("button");
+    lbl.type = "button";
+    lbl.className = "btn-small";
     const curSp = spawns[curIdx % spawns.length];
     const mLbl = isDe ? (curSp.mapName_de || curSp.mapKey) : (curSp.mapName_en || curSp.mapKey);
-    lbl.style.cssText = "flex:1;text-align:center;font-size:0.78rem;font-weight:700;color:#4ade80;";
-    lbl.textContent = "Spawn " + ((curIdx % spawns.length) + 1) + " / " + spawns.length + " (" + mLbl + ")";
+    lbl.style.cssText = "flex:1;text-align:center;font-size:0.78rem;font-weight:700;color:#4ade80;cursor:pointer;padding:4px 6px;";
+    lbl.title = isDe ? "Auf diesen Spawn zentrieren" : "Center on this spawn";
+    lbl.textContent = "📍 Spawn " + ((curIdx % spawns.length) + 1) + " / " + spawns.length + " (" + mLbl + ")";
+    lbl.onclick = async () => { await focusKeySpawn(keyObj, curIdx); if (onRefreshPopup) onRefreshPopup(); };
 
     const nextBtn = document.createElement("button");
-    nextBtn.className = "btn-small"; nextBtn.style.cssText = "background:#1e293b;color:#f1f5f9;border:1px solid #334155;padding:4px 8px;";
+    nextBtn.className = "btn-small"; nextBtn.style.cssText = "padding:4px 8px;";
     nextBtn.textContent = "▶"; nextBtn.disabled = spawns.length <= 1;
     nextBtn.onclick = async () => { await focusKeySpawn(keyObj, curIdx + 1); if (onRefreshPopup) onRefreshPopup(); };
 
@@ -1811,7 +1815,16 @@ function renderMarkers() {
   const allKeys = new Map([...neededKeysMap, ...state.trackedKeys]);
   for (const m of Object.values(state.maps)) {
     for (const obj of m.questObjectives || []) {
-      for (const k of obj.neededKeys || []) if (k?.id) allKeys.set(k.id, { ...k, ...allKeys.get(k.id) });
+      for (const k of obj.neededKeys || []) {
+        if (!k?.id) continue;
+        const prev = allKeys.get(k.id) || {};
+        allKeys.set(k.id, { ...prev, ...k, mapSpawns: (k.mapSpawns?.length ? k.mapSpawns : prev.mapSpawns) || [] });
+      }
+    }
+    for (const lk of m.locks || []) {
+      if (!lk.key?.id) continue;
+      const prev = allKeys.get(lk.key.id) || {};
+      allKeys.set(lk.key.id, { ...prev, ...lk.key, mapSpawns: (lk.key.mapSpawns?.length ? lk.key.mapSpawns : prev.mapSpawns) || [] });
     }
   }
 
@@ -1841,10 +1854,12 @@ function renderMarkers() {
       const kObj = allKeys.get(kid);
       if (!kObj) continue;
       for (const sp of kObj.mapSpawns || []) {
-        if (sp.mapKey === state.currentMapKey && (!useSat || sp.sat_px !== undefined) && isOnCurrentFloor(sp.floor)) {
+        if (sp.mapKey === state.currentMapKey) {
+          const onFl = isOnCurrentFloor(sp.floor);
           const fullKeyName = tField(kObj, "name") || kObj.id;
-          const spLbl = (isDe ? "🗝️ Fundort: " : "🗝️ Spawn: ") + (tField(kObj, "shortName") || fullKeyName);
-          addPin(sp, "#22c55e", spLbl, true, () => openKeySourceDetail(kObj), [], null, [], (isDe ? "Schlüssel-Fundort: " : "Key Spawn: ") + fullKeyName, (isDe ? "Stockwerk: " : "Floor: ") + formatFloorName(sp.floor));
+          const flTag = !onFl && sp.floor ? (" [" + formatFloorName(sp.floor) + "]") : "";
+          const spLbl = (isDe ? "🗝️ Fundort: " : "🗝️ Spawn: ") + (tField(kObj, "shortName") || fullKeyName) + flTag;
+          addPin(sp, "#22c55e", spLbl, true, () => openKeySourceDetail(kObj), [], null, [], (isDe ? "Schlüssel-Fundort: " : "Key Spawn: ") + fullKeyName, (isDe ? "Stockwerk: " : "Floor: ") + formatFloorName(sp.floor), !onFl);
         }
       }
     }
