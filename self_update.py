@@ -36,7 +36,7 @@ def get_remote_version():
         return ""
 
 def apply_zip_update():
-    print("[*] Lade aktuelle TarkovNav-Dateien von GitHub herunter...")
+    print("[*] Downloading latest TarkovNav files from GitHub...")
     req = urllib.request.Request(ZIP_URL, headers={"User-Agent": "TarkovNav-Updater"})
     with urllib.request.urlopen(req, timeout=20.0) as resp:
         raw_bytes = resp.read()
@@ -63,16 +63,16 @@ def apply_zip_update():
                 f.write(zf.read(member))
             updated += 1
 
-    print(f"[OK] Update erfolgreich abgeschlossen ({updated} Dateien aktualisiert)!\n")
+    print(f"[OK] Update completed successfully ({updated} files updated)!\n")
     master_pve = os.path.join(BASE_DIR, "Tarkov_Map_Daten", "tarkov_master_maps_pve.json")
     build_script = os.path.join(BASE_DIR, "build_master.py")
     if os.path.exists(master_pve) and os.path.exists(build_script):
-        print("[*] Baue lokale Master-JSON mit den neuen Update-Regeln neu...")
+        print("[*] Rebuilding local Master JSON with updated rules...")
         try:
             subprocess.run([sys.executable, build_script], cwd=BASE_DIR, check=False)
-            print("[OK] Master-JSON erfolgreich aktualisiert!\n")
+            print("[OK] Master JSON successfully updated!\n")
         except Exception as exc:
-            print(f"[!] Automatischer Rebuild uebersprungen: {exc}\n")
+            print(f"[!] Automatic rebuild skipped: {exc}\n")
 
 def main():
     os.system("")
@@ -87,19 +87,19 @@ def main():
         return 0
 
     print(f"\n{RED}=============================================================={RESET}")
-    print(f"{RED}  Neue TarkovNav-Version verfuegbar! ({remote_ver}){RESET}")
+    print(f"{RED}  New TarkovNav version available! ({remote_ver}){RESET}")
     if local_ver:
-        print(f"{RED}  Installierte Version: {local_ver}{RESET}")
+        print(f"{RED}  Installed version: {local_ver}{RESET}")
     print(f"{RED}=============================================================={RESET}")
-    ans = input(f"{RED}  Jetzt aktualisieren? (J/N): {RESET}").strip().lower()
+    ans = input(f"{RED}  Update now? (Y/N): {RESET}").strip().lower()
     if ans in ("j", "y", "ja", "yes"):
         try:
             apply_zip_update()
             return 2
         except Exception as exc:
-            print(f"[!] Update fehlgeschlagen: {exc}\n")
+            print(f"[!] Update failed: {exc}\n")
     else:
-        print("  [*] Update uebersprungen.\n")
+        print("  [*] Update skipped.\n")
     return 0
 
 if __name__ == "__main__":
