@@ -212,7 +212,9 @@ const FILTER_KEYS = ["showExtracts", "showTransits", "showBpDocs", "showQuestLab
 function getObjUid(mapKey, obj, idx) {
   const mk = obj._origMapKey || mapKey;
   const ix = obj._origIdx !== undefined ? obj._origIdx : idx;
-  return mk + "::" + obj.taskId + "::" + (obj.objectiveId || ix) + "::" + Math.round(obj.px || 0) + "_" + Math.round(obj.py || 0);
+  const itemIds = [...(obj.requiredItems || []), ...(obj.handoverItems || []), ...(obj.neededKeys || [])]
+    .map(it => it?.id || "").filter(Boolean).sort().join(",");
+  return mk + "::" + obj.taskId + "::" + (obj.objectiveId || ix) + (itemIds ? "::" + itemIds : "") + "::" + Math.round(obj.px || 0) + "_" + Math.round(obj.py || 0);
 }
 
 function getStableObjKey(mapKey, obj) {
@@ -225,16 +227,24 @@ function getStableObjKey(mapKey, obj) {
 function getGlobalTextObjKey(obj) {
   if (!obj || !obj.taskId || String(obj.taskId).startsWith("wiki_")) return "";
   const txt = (obj.description_en || obj.description_de || "").trim().toLowerCase().replace(/\s+/g, " ");
-  return txt ? ("gtxt::" + obj.taskId + "::" + txt) : "";
+  if (!txt) return "";
+  const itemIds = [...(obj.requiredItems || []), ...(obj.handoverItems || []), ...(obj.neededKeys || [])]
+    .map(it => it?.id || it?.name_en || "")
+    .filter(Boolean)
+    .sort()
+    .join(",");
+  return "gtxt::" + obj.taskId + "::" + txt + (itemIds ? "::" + itemIds : "");
 }
 
 function getTextObjKey(mapKey, obj, idx = null) {
   const mk = obj._origMapKey || mapKey;
   const txt = (obj.description_en || obj.description_de || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (!txt) return "";
+  const itemIds = [...(obj.requiredItems || []), ...(obj.handoverItems || []), ...(obj.neededKeys || [])]
+    .map(it => it?.id || "").filter(Boolean).sort().join(",");
   const isWikiStep = String(obj.taskId || "").startsWith("wiki_") || mk === "story-chapters";
   const stepSuffix = (idx !== null && isWikiStep) ? ("::step_" + idx) : "";
-  return "txt::" + mk + "::" + obj.taskId + "::" + txt + stepSuffix;
+  return "txt::" + mk + "::" + obj.taskId + "::" + txt + (itemIds ? "::" + itemIds : "") + stepSuffix;
 }
 
 function isObjDone(mapKey, obj, idx) {
@@ -922,9 +932,10 @@ function getUniqueMapQuests(mapObj) {
     const qEntry = map.get(obj.taskId);
     const uid = getObjUid(state.currentMapKey, obj, idx);
     const isBoardList = (state.currentMapKey === "story-chapters" || state.currentMapKey === "no-map");
-    const dedupKey = (obj.objectiveId || (obj.description_en || obj.description_de || "").trim().toLowerCase()) + "::" + (obj.floor || "") + (isBoardList ? "::" + idx : "");
+    const itemSig = [...(obj.requiredItems || []), ...(obj.handoverItems || []), ...(obj.neededKeys || [])].map(it => it?.id || "").filter(Boolean).sort().join(",");
+    const dedupKey = (obj.objectiveId || (obj.description_en || obj.description_de || "").trim().toLowerCase()) + "::" + itemSig + "::" + (obj.floor || "") + (isBoardList ? "::" + idx : "");
 
-    if (qEntry._seenObjKeys.has(dedupKey)) {
+    if (!isBoardList && qEntry._seenObjKeys.has(dedupKey)) {
       const existingObj = qEntry._seenObjKeys.get(dedupKey);
       existingObj._allUids.push(uid);
       if (!existingObj.wikiImages?.length && obj.wikiImages?.length) existingObj.wikiImages = obj.wikiImages;
@@ -2142,7 +2153,7 @@ function renderMarkers() {
           const targetO = qObj?.objectives[oIdx];
           if (qObj && targetO) {
             const allU = qObj.objectives.flatMap(x => x._allUids || [x._uid]);
-            toggleSingleObjective(tId, targetO._uid, allU, targetO._allUids, targetO, state.currentMapKey);
+            toggleSingleObjective(tId, targetO._uid, allU, [targetO._uid], targetO, state.currentMapKey);
             const newBoard = document.getElementById("noMapQuestBoard");
             if (newBoard) newBoard.scrollTop = prevScroll;
           }
