@@ -199,6 +199,19 @@ def init_gps_calibration():
                     fl = rl.get("floor") or ""
                     if fl:
                         floor_ys.setdefault(fl, []).append(avg_y)
+            for col_name in ("extracts", "spawns", "questObjectives"):
+                for item in mobj.get(col_name) or []:
+                    pos = item.get("position") or (item.get("positions")[0] if item.get("positions") else None)
+                    if not isinstance(pos, dict) or pos.get("x") is None or pos.get("z") is None:
+                        continue
+                    ix, iy, iz = float(pos["x"]), float(pos.get("y", 0)), float(pos["z"])
+                    if item.get("px") is not None and item.get("py") is not None:
+                        pts_abs.append((ix, iz, float(item["px"]), float(item["py"])))
+                    if item.get("sat_px") is not None and item.get("sat_py") is not None:
+                        pts_sat.append((ix, iz, float(item["sat_px"]), float(item["sat_py"])))
+                    fl = item.get("floor") or ""
+                    if fl:
+                        floor_ys.setdefault(fl, []).append(iy)
             aff_abs = _fit_affine_2d(pts_abs)
             aff_sat = _fit_affine_2d(pts_sat)
             floor_avg = {fl: sum(ys)/len(ys) for fl, ys in floor_ys.items() if ys}
@@ -216,7 +229,7 @@ def scan_latest_screenshot(map_key, delete_after=False):
     sdir = detect_eft_screenshots_dir()
     if not sdir:
         return None
-    files = sorted(glob.glob(os.path.join(sdir, "*.png")), key=os.path.getmtime)
+    files = sorted(glob.glob(os.path.join(sdir, "*.png")) + glob.glob(os.path.join(sdir, "*.jpg")), key=os.path.getmtime)
     if not files:
         return None
     latest = files[-1]

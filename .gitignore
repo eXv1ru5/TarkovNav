@@ -35,3 +35,8 @@ pack_update.py
 prepare_github_release.py
 *.7z*
 *.zip
+
+# Test Simulator
+test_simulator.py
+StartTestSimulator.bat
+_Test_Sandbox/
