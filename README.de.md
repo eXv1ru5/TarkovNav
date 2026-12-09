@@ -34,7 +34,6 @@
 
 | | |
 | :---: | :---: |
-
 | **🗺️ Satellitenkarte & Raid-Packliste**<br>![Satellitenkarte](docs/satmap.png?v=2) | **🔑 Schlüssel-Spawns & Etagen-Ansicht**<br>![Schlüssel-Spawns](docs/keyspawns.png?v=2) |
 | **📋 Quest-Dossier & Spot-Referenzfotos**<br>![Quest-Dossier](docs/questdetails.png?v=2) | **🖼️ Strukturierte Spot-Bildergalerien**<br>![Spot-Galerie](docs/questdetails2.png?v=2) |
 | **🔧 Büchsenmacher-Einkaufsliste (Gunsmith)**<br>![Büchsenmacher-Einkaufsliste](docs/gunsmith.png?v=2) | **⚙️ Kartenqualität & Live-Sync-Einstellungen**<br>![Einstellungen](docs/settings.png?v=2) |
