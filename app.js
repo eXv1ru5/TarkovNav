@@ -2956,7 +2956,6 @@ async function tryAutoLoadLatestBackup() {
 }
 
 async function pollTarkovLiveSync(forceApply = false) {
-  if (!liveSyncState.enabled && !forceApply) return;
   try {
     const qs = "?map=" + encodeURIComponent(state.currentMapKey || "") + "&delss=" + (liveSyncState.deleteScreenshots ? "1" : "0");
     const resp = await fetch("/api/live-sync" + qs, { cache: "no-store" });
@@ -2971,9 +2970,9 @@ async function pollTarkovLiveSync(forceApply = false) {
     });
     updateLiveSyncStatusLabel(liveSyncState.found, liveSyncState.logsDir);
     updateRaidStatusPill();
-    if (!data.found || !liveSyncState.enabled) return;
+    if (!data.found) return;
 
-    if (data.gameMode && (data.gameMode === "pve" || data.gameMode === "pvp") && state.gameMode !== data.gameMode) {
+    if (liveSyncState.enabled && data.gameMode && (data.gameMode === "pve" || data.gameMode === "pvp") && state.gameMode !== data.gameMode) {
       const hasCurrentModeProgress = state.selectedQuests.size > 0 || state.completedQuests.size > 0 || state.completedObjectives.size > 0;
       if (!hasCurrentModeProgress) {
         savePrefs();
@@ -2988,8 +2987,6 @@ async function pollTarkovLiveSync(forceApply = false) {
         } catch (e) {}
       }
     }
-	
-	if ((data.gameMode || "pve") !== state.gameMode) return;
 
     if (liveSyncState.autoRaidMode && liveSyncState.lastAppliedInRaid !== nowInRaid) {
       liveSyncState.lastAppliedInRaid = nowInRaid;
@@ -3008,41 +3005,43 @@ async function pollTarkovLiveSync(forceApply = false) {
     }
 
     let changed = false;
-    for (const qid of data.completed || []) {
-      if (!state.completedQuests.has(qid)) {
-        state.completedQuests.add(qid); state.selectedQuests.delete(qid);
-        for (const uid of getAllTaskUidsAcrossMaps(qid)) state.completedObjectives.add(uid);
-        changed = true;
+    if (liveSyncState.enabled && (data.gameMode || "pve") === state.gameMode) {
+      for (const qid of data.completed || []) {
+        if (!state.completedQuests.has(qid)) {
+          state.completedQuests.add(qid); state.selectedQuests.delete(qid);
+          for (const uid of getAllTaskUidsAcrossMaps(qid)) state.completedObjectives.add(uid);
+          changed = true;
+        }
       }
-    }
-    for (const qid of data.started || []) {
-      if (!state.completedQuests.has(qid) && !state.selectedQuests.has(qid)) {
-        state.selectedQuests.add(qid); changed = true;
+      for (const qid of data.started || []) {
+        if (!state.completedQuests.has(qid) && !state.selectedQuests.has(qid)) {
+          state.selectedQuests.add(qid); changed = true;
+        }
       }
-    }
-    const ZONE_ALIASES = {
-      "qshore_reference_tower": "zone_cursed",
-      "place_signal_01_1": "place_signal_jammer_1",
-      "place_signal_01_2": "place_signal_jammer_2",
-      "place_signal_01_3": "place_signal_jammer_3",
-      "q_signal_01_1": "place_signal_jammer_1",
-      "q_signal_01_2": "place_signal_jammer_2",
-      "q_signal_01_3": "place_signal_jammer_3"
-    };
-    const zoneSet = new Set(data.completedZones || []);
-    for (const [rawZ, mappedZ] of Object.entries(ZONE_ALIASES)) {
-      if (zoneSet.has(rawZ)) zoneSet.add(mappedZ);
-    }
-    if (zoneSet.size > 0) {
-      for (const [mKey, mObj] of Object.entries(state.maps)) {
-        if (mKey === "no-map" || !mObj) continue;
-        (mObj.questObjectives || []).forEach((obj, idx) => {
-          const zLow = (obj.zoneId || "").toLowerCase();
-          if (zLow && zoneSet.has(zLow)) {
-            const uid = getObjUid(mKey, obj, idx);
-            if (!state.completedObjectives.has(uid)) { state.completedObjectives.add(uid); changed = true; }
-          }
-        });
+      const ZONE_ALIASES = {
+        "qshore_reference_tower": "zone_cursed",
+        "place_signal_01_1": "place_signal_jammer_1",
+        "place_signal_01_2": "place_signal_jammer_2",
+        "place_signal_01_3": "place_signal_jammer_3",
+        "q_signal_01_1": "place_signal_jammer_1",
+        "q_signal_01_2": "place_signal_jammer_2",
+        "q_signal_01_3": "place_signal_jammer_3"
+      };
+      const zoneSet = new Set(data.completedZones || []);
+      for (const [rawZ, mappedZ] of Object.entries(ZONE_ALIASES)) {
+        if (zoneSet.has(rawZ)) zoneSet.add(mappedZ);
+      }
+      if (zoneSet.size > 0) {
+        for (const [mKey, mObj] of Object.entries(state.maps)) {
+          if (mKey === "no-map" || !mObj) continue;
+          (mObj.questObjectives || []).forEach((obj, idx) => {
+            const zLow = (obj.zoneId || "").toLowerCase();
+            if (zLow && zoneSet.has(zLow)) {
+              const uid = getObjUid(mKey, obj, idx);
+              if (!state.completedObjectives.has(uid)) { state.completedObjectives.add(uid); changed = true; }
+            }
+          });
+        }
       }
     }
 
