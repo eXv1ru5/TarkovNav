@@ -137,7 +137,7 @@ const TRADER_NAMES = {
 };
 
 const MOB_BOSS_NAMES = {
-  "bossBully": "Reshala", "bossKnight": "The Goons (Knight)", "bossPartisan": "Partisan",
+  "bossBully": "Reshala", "bossKnight": "The Goons (Knight, Big Pipe, Birdeye)", "bossPartisan": "Partisan",
   "sectantPriest": "Cultist Priest", "bossKilla": "Killa", "bossTagilla": "Tagilla",
   "bossGluhar": "Glukhar", "bossKojaniy": "Shturman", "bossSanitar": "Sanitar",
   "bossZryachiy": "Zryachiy", "bossBoar": "Kaban", "bossKolontay": "Kollontay", "bossBTR": "BTR"
@@ -1754,15 +1754,16 @@ function renderMarkers() {
   layer.dataset.vbx = vbX; layer.dataset.vby = vbY; layer.dataset.vbw = vbW; layer.dataset.vbh = vbH;
   const pinClusters = new Map();
 
-  function addPin(obj, color, labelText, isLarge, onClick, images = [], iconUrl = null, slides = [], detailTitle = "", detailBody = "") {
+  function addPin(obj, color, labelText, isLarge, onClick, images = [], iconUrl = null, slides = [], detailTitle = "", detailBody = "", isFaded = false) {
     const px = useSat && obj.sat_px !== undefined ? obj.sat_px : obj.px;
     const py = useSat && obj.sat_py !== undefined ? obj.sat_py : obj.py;
     if (px === undefined || py === undefined || isNaN(px) || isNaN(py)) return;
     const isBp = detailTitle.startsWith("BP-Docs:");
     const gridMul = useSat ? 4 : 1;
-	const ck = (isBp ? "bp_" : "") + Math.round(px * gridMul) + "_" + Math.round(py * gridMul);
-    if (!pinClusters.has(ck)) pinClusters.set(ck, { px, py, color, iconUrl, isLarge, items: [] });
+	const ck = (isBp ? "bp_" : "") + (isFaded ? "faded_" : "") + Math.round(px * gridMul) + "_" + Math.round(py * gridMul);
+    if (!pinClusters.has(ck)) pinClusters.set(ck, { px, py, color, iconUrl, isLarge, isFaded, items: [] });
     const c = pinClusters.get(ck);
+    if (!isFaded) c.isFaded = false;
     if (isLarge) { c.isLarge = true; c.color = color; }
     if (iconUrl && !c.iconUrl) c.iconUrl = iconUrl;
     c.items.push({ color, iconUrl, labelText, onClick, images, slides, detailTitle, detailBody });
@@ -1779,10 +1780,11 @@ function renderMarkers() {
   }
   if (els.showBosses.checked) {
     const spawnsByZone = new Map((mapObj.spawns || []).filter(sp => sp.zoneName).map(sp => [sp.zoneName.toLowerCase(), sp]));
-    const IGNORED = new Set(["assault", "marksman", "cursedassault", "pmcbot", "exusec", "gifter", "crazyscav", "pmcbear", "pmcusec", "infectedtagilla"]);
+    const IGNORED = new Set(["assault", "marksman", "cursedassault", "pmcbot", "exusec", "exusecfree", "exusecboss", "exuseclow", "gifter", "crazyscav", "pmcbear", "pmcusec", "infectedtagilla"]);
     const grouped = new Map();
     for (const b of mapObj.bosses || []) {
-      if (!b.mob || IGNORED.has(b.mob.toLowerCase())) continue;
+      const mLow = (b.mob || "").toLowerCase();
+      if (!mLow || IGNORED.has(mLow) || mLow.startsWith("exusec") || mLow.startsWith("sectantwarrior")) continue;
       const dName = MOB_BOSS_NAMES[b.mob] || b.mob.replace(/^boss/i, "");
       const pct = b.spawnChance ? Math.round(b.spawnChance * 100) + "%" : "";
       for (const loc of b.resolvedLocations || b.spawnLocations || []) {
@@ -1798,9 +1800,11 @@ function renderMarkers() {
       }
     }
     for (const g of grouped.values()) {
-      const titleTxt = g.entries.map(e => e.label).join(", ");
-      const bodyTxt = "Spawn-Zone: " + g.zone + (isDe ? "\nStockwerk: " : "\nFloor: ") + formatFloorName(g.floor) + "\n\n" + g.entries.map(e => e.detail).join("\n");
-      addPin(g.point, "#ef4444", "☠ " + g.entries.map(e => e.label).join(" / "), true, () => showDetails(isDe ? "Bosse in dieser Zone" : "Bosses in This Zone", titleTxt, bodyTxt), [], null, [], (isDe ? "Bosse: " : "Bosses: ") + titleTxt, bodyTxt);
+      const uniqueLabels = [...new Set(g.entries.map(e => e.label))];
+      const titleTxt = uniqueLabels.join(", ");
+      const shortPinLbl = "☠ " + uniqueLabels[0] + (uniqueLabels.length > 1 ? " (+" + (uniqueLabels.length - 1) + ")" : "");
+      const bodyTxt = "Spawn-Zone: " + g.zone + (isDe ? "\nStockwerk: " : "\nFloor: ") + formatFloorName(g.floor) + "\n\n" + [...new Set(g.entries.map(e => e.detail))].join("\n");
+      addPin(g.point, "#ef4444", shortPinLbl, true, () => showDetails(isDe ? "Bosse in dieser Zone" : "Bosses in This Zone", titleTxt, bodyTxt), [], null, [], (isDe ? "Bosse: " : "Bosses: ") + titleTxt, bodyTxt);
     }
   }
 
@@ -1811,21 +1815,25 @@ function renderMarkers() {
     }
   }
 
+  const makeLockSvg = (bg, border) => '<svg viewBox="0 0 24 24" width="17" height="17"><rect x="4" y="10" width="16" height="12" rx="3" fill="' + bg + '" stroke="' + border + '" stroke-width="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="' + border + '" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="15.5" r="1.6" fill="#0b0e14"/></svg>';
+
   for (const lk of mapObj.locks || []) {
     if (!isOnCurrentFloor(lk.floor)) continue;
     const fullKey = lk.key?.id ? (allKeys.get(lk.key.id) || lk.key) : null;
     const isQuestKey = fullKey && neededKeysMap.has(fullKey.id);
     if (!els.showAllLocks.checked && !(els.showQuestKeys.checked && isQuestKey)) continue;
-    const lbl = isQuestKey ? "🔑 " + (tField(fullKey, "shortName") || tField(fullKey, "name")) : "";
+    const shortK = fullKey ? (tField(fullKey, "shortName") || tField(fullKey, "name")) : "";
+    const lbl = isQuestKey ? ("🔑 " + shortK) : (els.showQuestLabels?.checked && shortK ? shortK : "");
     const kName = fullKey ? tField(fullKey, "name") : (isDe ? "Unbekannter Schlüssel" : "Unknown Key");
     const priceLine = fullKey?.avg24hPrice ? (isDe ? "Flohmarkt: ~" : "Flea Market: ~") + fullKey.avg24hPrice.toLocaleString() + " ₽\n" : "";
     const lockBody = priceLine + (isDe ? "Stockwerk: " : "Floor: ") + formatFloorName(lk.floor);
     const lockTag = isDe ? "Schlüsseltür" : "Locked Door";
+    const lockSvg = isQuestKey ? makeLockSvg("#ca8a04", "#fef08a") : makeLockSvg("#7e22ce", "#e9d5ff");
     const openLockPopup = () => {
       if (fullKey) openKeySourceDetail(fullKey, lk.floor);
       else showDetails(lockTag, kName, lockBody);
     };
-    addPin(lk, isQuestKey ? "#facc15" : "#a855f7", lbl, isQuestKey, openLockPopup, [], null, [], lockTag + ": " + kName, lockBody);
+    addPin(lk, isQuestKey ? "#facc15" : "#d8b4fe", lbl, isQuestKey, openLockPopup, [], lockSvg, [], lockTag + ": " + kName, lockBody);
   }
 
   if (state.activeKeySpawns.size > 0) {
@@ -2054,7 +2062,8 @@ function renderMarkers() {
   allQuestObjs.forEach((obj, idx) => {
     const uid = getObjUid(state.currentMapKey, obj, idx);
     if (obj.px == null || obj.py == null) return;
-    if (!state.selectedQuests.has(obj.taskId) || isObjDone(state.currentMapKey, obj, idx) || state.completedQuests.has(obj.taskId) || !isOnCurrentFloor(obj.floor)) return;
+    if (!state.selectedQuests.has(obj.taskId) || isObjDone(state.currentMapKey, obj, idx) || state.completedQuests.has(obj.taskId)) return;
+    const onCurFloor = isOnCurrentFloor(obj.floor);
     const pinKey = obj.taskId + "::" + (obj.objectiveId || (obj.description_en || obj.description_de || "").trim().toLowerCase()) + "::" + (obj.floor || "");
     if (renderedQuestPins.has(pinKey)) {
       renderedQuestPins.get(pinKey).uids.push(uid);
@@ -2129,7 +2138,15 @@ function renderMarkers() {
       }
     }
 
-    addPin(obj, "#38bdf8", els.showQuestLabels.checked ? qTaskName : "", true, () => {
+    const floorTag = !onCurFloor && obj.floor ? (" [" + formatFloorName(obj.floor) + "]") : "";
+    const pinLbl = els.showQuestLabels.checked ? (qTaskName + floorTag) : (floorTag ? ("↕" + floorTag) : "");
+    addPin(obj, "#38bdf8", pinLbl, true, () => {
+      if (!onCurFloor && obj.floor) {
+        const defFl = mapObj.defaultFloor || "Ground_Level";
+        const tgtFl = (obj.floor === "Ground_Level" || obj.floor === "Ground_Floor") ? defFl : obj.floor;
+        if ((mapObj.floors || []).includes(tgtFl) || tgtFl === defFl) selectFloor(tgtFl);
+        else selectFloor("ALL");
+      }
       const keys = (obj.neededKeys || []).map(k => tField(k, "name")).join(", ");
       const items = (obj.requiredItems || []).map(i => (i.count > 1 ? i.count + "x " : "") + tField(i, "name")).join(", ");
       const bodyTxt = qBodyTxt + (keys ? (isDe ? "\n🔑 Schlüssel: " : "\n🔑 Keys: ") + keys : "") + (items ? "\n📦 Items: " + items : "") + (isDe ? "\nStockwerk: " : "\nFloor: ") + formatFloorName(obj.floor);
@@ -2161,7 +2178,7 @@ function renderMarkers() {
       const h3Pin = els.detailContent.querySelector("h3");
       if (h3Pin) h3Pin.insertAdjacentElement("afterend", topActions);
       else els.detailContent.insertBefore(topActions, els.detailContent.firstChild);
-    }, spotImgs, null, [], "Quest: " + qTaskName, qBodyTxt);
+    }, spotImgs, null, [], "Quest: " + qTaskName, qBodyTxt, !onCurFloor);
   });
   const gps = liveSyncState.currentGps;
   if (liveSyncState.gpsEnabled && gps && gps.mapKey === state.currentMapKey) {
@@ -2169,7 +2186,7 @@ function renderMarkers() {
     const gPy = useSat && gps.sat_py !== null ? gps.sat_py : gps.py;
     const gAng = useSat && gps.angleSat !== null ? gps.angleSat : (gps.angleAbs || 0);
     if (gPx !== null && gPy !== null && !isNaN(gPx) && !isNaN(gPy)) {
-      const gpsSvg = '<svg viewBox="0 0 28 28" width="24" height="24" style="transform:rotate(' + gAng + 'deg);filter:drop-shadow(0 0 5px #38bdf8);"><polygon points="14,2 24,24 14,19 4,24" fill="#38bdf8" stroke="#0f172a" stroke-width="2"/></svg>';
+      const gpsSvg = '<svg viewBox="0 0 32 32" width="28" height="28" style="transform:rotate(' + gAng + 'deg);filter:drop-shadow(0 0 7px #ef4444);"><circle cx="16" cy="16" r="13" fill="rgba(239,68,68,0.18)" stroke="#ef4444" stroke-width="1.5"/><polygon points="16,3 25,25 16,20 7,25" fill="#ef4444" stroke="#ffffff" stroke-width="1.8"/></svg>';
       const gpsBody = (isDe ? "3D-Koordinaten: " : "3D Coordinates: ") + "X=" + gps.x + ", Y=" + gps.y + ", Z=" + gps.z + (gps.floor ? (isDe ? "\nStockwerk: " : "\nFloor: ") + formatFloorName(gps.floor) : "");
       addPin({ px: gPx, py: gPy, sat_px: gPx, sat_py: gPy }, "#38bdf8", isDe ? "🧭 Du" : "🧭 You", true, () => {
         showDetails("Live-GPS (Screenshot)", isDe ? "Deine Position" : "Your Position", gpsBody);
@@ -2195,7 +2212,9 @@ function renderMarkers() {
     const pin = document.createElement("div"); pin.className = "marker-group";
     pin.dataset.px = c.px; pin.dataset.py = c.py;
     pin.dataset.ox = offset; pin.dataset.oy = offset;
-    pin.style.cssText = "position:absolute;left:0;top:0;display:flex;align-items:center;gap:4px;pointer-events:auto;cursor:pointer;z-index:" + (c.isLarge ? 25 : (c.iconUrl ? 15 : 10)) + ";";
+    const isGpsPin = c.items.some(i => (i.detailTitle || "").startsWith("Live-GPS"));
+    const fadeCss = c.isFaded ? "opacity:0.45;" : "";
+    pin.style.cssText = "position:absolute;left:0;top:0;display:flex;align-items:center;gap:4px;pointer-events:auto;cursor:pointer;" + fadeCss + "z-index:" + (isGpsPin ? 9999 : (c.isFaded ? 18 : (c.isLarge ? 25 : (c.iconUrl ? 15 : 10)))) + ";";
 
     if (c.iconUrl) {
       const iconBox = document.createElement("div"); iconBox.innerHTML = c.iconUrl;
@@ -2441,6 +2460,7 @@ const liveSyncState = {
   autoRaidMode: localStorage.getItem("tq_sync_autoraidmode") !== "false",
   gpsEnabled: localStorage.getItem("tq_sync_gps") !== "false",
   gpsAutoCenter: localStorage.getItem("tq_sync_gps_center") === "true",
+  gpsAutoZoom: localStorage.getItem("tq_sync_gps_zoom") === "true",
   deleteScreenshots: localStorage.getItem("tq_sync_del_ss") === "true",
   autoBackup: localStorage.getItem("tq_sync_autobackup") !== "false",
   autoLoadBackup: localStorage.getItem("tq_sync_autoload_backup") !== "false",
@@ -2617,6 +2637,7 @@ function ensureLiveSyncSettingsUI() {
         '<div style="font-weight:700;color:#38bdf8;font-size:0.86rem;padding-bottom:6px;border-bottom:1px solid #1e293b;">' + (isDe ? '📍 Live-GPS (Screenshot-Position)' : '📍 Live-GPS (Screenshot Position)') + '</div>' +
         '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncGps"> ' + (isDe ? 'Position per Screenshot-Taste (Druck) zeigen' : 'Show position via PrintScreen key') + '</label>' +
         '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncGpsCenter"> ' + (isDe ? 'Karte automatisch auf GPS-Punkt zentrieren' : 'Auto-center map on new GPS point') + '</label>' +
+        '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncGpsZoom"> ' + (isDe ? 'Automatisch auf GPS-Punkt heranzoomen' : 'Auto-zoom in on GPS position') + '</label>' +
         '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncDelSs"> ' + (isDe ? 'Screenshot-Datei nach Erkennung löschen' : 'Auto-delete screenshot after detection') + '</label>' +
       '</div>' +
       '<div style="background:#0b0e14;border:1px solid #1e293b;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:7px;">' +
@@ -2638,12 +2659,14 @@ function ensureLiveSyncSettingsUI() {
   const chkEn = document.getElementById("chkLiveSyncEnabled"), chkMap = document.getElementById("chkLiveSyncAutoMap");
   const chkFac = document.getElementById("chkLiveSyncAutoFaction"), chkRaid = document.getElementById("chkLiveSyncAutoRaidMode");
   const chkGps = document.getElementById("chkLiveSyncGps"), chkGpsCen = document.getElementById("chkLiveSyncGpsCenter");
+  const chkGpsZoom = document.getElementById("chkLiveSyncGpsZoom");
   const chkDelSs = document.getElementById("chkLiveSyncDelSs"), chkAutoB = document.getElementById("chkAutoBackupEnabled");
   const chkAutoL = document.getElementById("chkAutoLoadBackupEnabled"), inpDir = document.getElementById("inpLiveSyncCustomDir");
 
   chkEn.checked = liveSyncState.enabled; chkMap.checked = liveSyncState.autoMap; chkFac.checked = liveSyncState.autoFaction;
   chkRaid.checked = liveSyncState.autoRaidMode; chkGps.checked = liveSyncState.gpsEnabled;
-  chkGpsCen.checked = liveSyncState.gpsAutoCenter; chkDelSs.checked = liveSyncState.deleteScreenshots;
+  chkGpsCen.checked = liveSyncState.gpsAutoCenter; if (chkGpsZoom) chkGpsZoom.checked = liveSyncState.gpsAutoZoom;
+  chkDelSs.checked = liveSyncState.deleteScreenshots;
   chkAutoB.checked = liveSyncState.autoBackup; chkAutoL.checked = liveSyncState.autoLoadBackup;
 
   chkEn.onchange = () => { liveSyncState.enabled = chkEn.checked; localStorage.setItem("tq_sync_enabled", String(chkEn.checked)); if (chkEn.checked) pollTarkovLiveSync(true); };
@@ -2652,6 +2675,7 @@ function ensureLiveSyncSettingsUI() {
   chkRaid.onchange = () => { liveSyncState.autoRaidMode = chkRaid.checked; localStorage.setItem("tq_sync_autoraidmode", String(chkRaid.checked)); };
   chkGps.onchange = () => { liveSyncState.gpsEnabled = chkGps.checked; localStorage.setItem("tq_sync_gps", String(chkGps.checked)); if (!chkGps.checked) { liveSyncState.currentGps = null; renderMarkers(); } };
   chkGpsCen.onchange = () => { liveSyncState.gpsAutoCenter = chkGpsCen.checked; localStorage.setItem("tq_sync_gps_center", String(chkGpsCen.checked)); };
+  if (chkGpsZoom) chkGpsZoom.onchange = () => { liveSyncState.gpsAutoZoom = chkGpsZoom.checked; localStorage.setItem("tq_sync_gps_zoom", String(chkGpsZoom.checked)); };
   chkDelSs.onchange = () => { liveSyncState.deleteScreenshots = chkDelSs.checked; localStorage.setItem("tq_sync_del_ss", String(chkDelSs.checked)); };
   chkAutoB.onchange = () => { liveSyncState.autoBackup = chkAutoB.checked; localStorage.setItem("tq_sync_autobackup", String(chkAutoB.checked)); if (chkAutoB.checked) triggerServerAutoBackup(); };
   chkAutoL.onchange = () => { liveSyncState.autoLoadBackup = chkAutoL.checked; localStorage.setItem("tq_sync_autoload_backup", String(chkAutoL.checked)); };
@@ -2757,7 +2781,7 @@ function updateLiveSyncStatusLabel(found, dirPath) {
     : (isDe ? "⚠️ Tarkov Logs-Ordner nicht automatisch gefunden." : "⚠️ Tarkov Logs folder not found automatically.");
 }
 
-function centerOnGpsPoint(gps) {
+function centerOnGpsPoint(gps, forceZoom = false) {
   if (!gps) return;
   const uSat = isSatActive(state.maps[state.currentMapKey]);
   const gPx = uSat && gps.sat_px !== null ? gps.sat_px : gps.px;
@@ -2765,6 +2789,9 @@ function centerOnGpsPoint(gps) {
   if (gPx === null || gPy === null || isNaN(gPx) || isNaN(gPy)) return;
   const vb = (state.activeViewBox || "0 0 1000 1000").trim().split(/[\s,]+/).map(Number);
   const stageW = els.mapStage.clientWidth || (window.innerWidth - 390), stageH = els.mapStage.clientHeight || window.innerHeight;
+  if (forceZoom || liveSyncState.gpsAutoZoom) {
+    state.zoom = Math.max(state.zoom, 2.8);
+  }
   state.panX = stageW * 0.5 - ((gPx - (vb.at(0) || 0)) / (vb.at(2) || 1000)) * state.mapWidth * state.zoom;
   state.panY = stageH * 0.5 - ((gPy - (vb.at(1) || 0)) / (vb.at(3) || 1000)) * state.mapHeight * state.zoom;
   applyTransform();
@@ -2778,8 +2805,20 @@ function updateRaidStatusPill() {
     pill.style.cssText = "position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:1005;background:rgba(15,23,42,0.92);border:1px solid #334155;color:#e2e8f0;padding:4px 12px;border-radius:999px;font-size:0.78rem;font-weight:700;display:flex;align-items:center;gap:8px;pointer-events:none;box-shadow:0 4px 12px rgba(0,0,0,0.45);";
     els.mapStage.appendChild(pill);
   }
-  if (!pill || !liveSyncState.found) return;
+  if (!pill) return;
   const isDe = state.lang === "de";
+  if (!liveSyncState.found) {
+    pill.style.pointerEvents = "auto";
+    pill.style.cursor = "pointer";
+    pill.style.borderColor = "#f59e0b";
+    pill.style.color = "#fbbf24";
+    pill.textContent = isDe ? "⚠️ Tarkov Logs nicht gefunden (hier klicken für Pfad)" : "⚠️ Tarkov Logs not found (click to set path)";
+    pill.onclick = () => { if (typeof openSettingsModal === "function") openSettingsModal(); };
+    return;
+  }
+  pill.style.pointerEvents = "none";
+  pill.style.cursor = "default";
+  pill.style.color = "#e2e8f0";
   const pParts = [liveSyncState.playerName, liveSyncState.playerLevel ? ("Lvl " + liveSyncState.playerLevel) : ""].filter(Boolean);
   const lvlTxt = pParts.length ? (" • " + pParts.join(" ")) : "";
   if (liveSyncState.inRaid && liveSyncState.raidStartTs) {
@@ -2909,7 +2948,7 @@ async function pollTarkovLiveSync(forceApply = false) {
         const tgtFl = (data.gps.floor === "Ground_Level" || data.gps.floor === "Ground_Floor") ? defFl : data.gps.floor;
         if ((mObj?.floors || new Array()).includes(tgtFl) || tgtFl === defFl) selectFloor(tgtFl);
       }
-      if (liveSyncState.gpsAutoCenter) centerOnGpsPoint(data.gps);
+      if (liveSyncState.gpsAutoCenter || liveSyncState.gpsAutoZoom) centerOnGpsPoint(data.gps);
       changed = true;
     }
 

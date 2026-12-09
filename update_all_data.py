@@ -94,7 +94,7 @@ def restore_manual_overrides(lab_cfg):
         json.dump(d, open(MASTER_PATH, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
 
-def update_tarkov_dev_all(session):
+def update_tarkov_dev_all(session, lang="en"):
     print(f"\n{BOLD_RED}=== [A] Downloading SVG Maps, Calibration & tarkov.dev Data ==={RESET}")
     print("  Thanks to tarkov.dev & the-hideout for providing open-source map & quest data!")
     os.makedirs(DATA_DIR, exist_ok=True)
@@ -123,18 +123,21 @@ def update_tarkov_dev_all(session):
     for api_mode, file_mode in (("pve", "pve"), ("regular", "pvp")):
         endpoints.extend([
             (f"{api_mode}/maps", f"map_marker_koordinaten_{file_mode}.json"),
-            (f"{api_mode}/maps_de", f"maps_de_{file_mode}.json"),
             (f"{api_mode}/maps_en", f"maps_en_{file_mode}.json"),
             (f"{api_mode}/tasks", f"tasks_koordinaten_{file_mode}.json"),
-            (f"{api_mode}/tasks_de", f"tasks_de_{file_mode}.json"),
             (f"{api_mode}/tasks_en", f"tasks_en_{file_mode}.json"),
             (f"{api_mode}/items", f"items_{file_mode}.json"),
-            (f"{api_mode}/items_de", f"items_de_{file_mode}.json"),
             (f"{api_mode}/items_en", f"items_en_{file_mode}.json"),
             (f"{api_mode}/traders", f"traders_{file_mode}.json"),
-            (f"{api_mode}/traders_de", f"traders_de_{file_mode}.json"),
             (f"{api_mode}/traders_en", f"traders_en_{file_mode}.json"),
         ])
+        if lang == "de":
+            endpoints.extend([
+                (f"{api_mode}/maps_de", f"maps_de_{file_mode}.json"),
+                (f"{api_mode}/tasks_de", f"tasks_de_{file_mode}.json"),
+                (f"{api_mode}/items_de", f"items_de_{file_mode}.json"),
+                (f"{api_mode}/traders_de", f"traders_de_{file_mode}.json"),
+            ])
 
     print(f"  [2/2] Downloading {len(endpoints)} API datasets:")
     t0 = time.time()
@@ -922,7 +925,7 @@ def main():
     session = requests.Session(impersonate="chrome")
 
     if choice == "2":
-        update_tarkov_dev_all(session)
+        update_tarkov_dev_all(session, lang=lang)
         update_wiki_quests_and_images(session, download_new_wiki_pages=True)
         if os.path.exists("build_sat_maps.py"):
             print(f"\n{BOLD_RED}=== Starting Satellite Map Generator (build_sat_maps.py) ==={RESET}")
@@ -949,7 +952,8 @@ def main():
                     for img in sec.get("images", []):
                         if img.get("caption") and not img.get("caption_en"):
                             img["caption_en"] = img["caption"]
-        auto_translate_missing_de(master_data)
+        if lang == "de":
+            auto_translate_missing_de(master_data)
         json.dump(master_data, open(gm_master_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
     print_credits_box()

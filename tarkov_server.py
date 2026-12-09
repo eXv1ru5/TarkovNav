@@ -119,6 +119,10 @@ def detect_eft_logs_dir():
             r"Battlestate Games\EFT\Logs",
             r"Games\Escape from Tarkov\Logs",
             r"Games\Battlestate Games\Escape from Tarkov\Logs",
+            r"Program Files (x86)\Steam\steamapps\common\Escape from Tarkov\Logs",
+            r"Program Files\Steam\steamapps\common\Escape from Tarkov\Logs",
+            r"Steam\steamapps\common\Escape from Tarkov\Logs",
+            r"SteamLibrary\steamapps\common\Escape from Tarkov\Logs",
             r"Escape from Tarkov\Logs",
             r"EFT\Logs"
         ):
