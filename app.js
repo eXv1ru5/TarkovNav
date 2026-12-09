@@ -157,7 +157,7 @@ const state = {
   currentMapKey: localStorage.getItem("tq_current_map") || "customs",
   currentFloor: "Ground_Level",
   mapStyle: localStorage.getItem("tq_map_style") || "abstract",
-  satZoom: localStorage.getItem("tq_sat_zoom") || "auto",
+  satZoom: localStorage.getItem("tq_sat_zoom") || "auto", itemIconSize: localStorage.getItem("tq_item_icon_size") || "64", uiTheme: localStorage.getItem("tq_ui_theme") || "blackred", customAccent: localStorage.getItem("tq_custom_accent") || "#ef4444",
   hiddenMaps: new Set(JSON.parse(localStorage.getItem("tq_hidden_maps") || "[]")),
   lang: localStorage.getItem("tq_lang") || "en",
   faction: localStorage.getItem("tq_faction") || "pmc",
@@ -171,7 +171,8 @@ const state = {
   packSearch: "",
   packMapScope: localStorage.getItem("tq_pack_scope") || "current",
   packGroupBy: localStorage.getItem("tq_pack_group") || "map",
-  packCollapsedGroups: new Set(),
+  packCollapsedGroups: new Set(JSON.parse(localStorage.getItem("tq_pack_collapsed") || "[]")),
+  collapsedSidebarQuests: new Set(JSON.parse(localStorage.getItem("tq_sidebar_collapsed_quests") || "[]")),
   zoom: 1, panX: 0, panY: 0, mapWidth: 1000, mapHeight: 1000,
   activeViewBox: "0 0 1000 1000",
   isDragging: false, dragStartX: 0, dragStartY: 0
@@ -221,9 +222,22 @@ function getStableObjKey(mapKey, obj) {
   return "stable::" + mk + "::" + obj.taskId + "::" + oid + "::" + fl;
 }
 
+function getTextObjKey(mapKey, obj, idx = null) {
+  const mk = obj._origMapKey || mapKey;
+  const txt = (obj.description_en || obj.description_de || "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!txt) return "";
+  const stepSuffix = (idx !== null && (mk === "story-chapters" || mk === "no-map" || String(obj.taskId || "").startsWith("wiki_"))) ? ("::step_" + idx) : "";
+  return "txt::" + mk + "::" + obj.taskId + "::" + txt + stepSuffix;
+}
+
 function isObjDone(mapKey, obj, idx) {
   const uid = obj._uid || getObjUid(mapKey, obj, idx);
-  return state.completedObjectives.has(uid) || state.completedObjectives.has(getStableObjKey(mapKey, obj));
+  const stepIdx = obj._origIdx !== undefined ? obj._origIdx : idx;
+  const tKey = getTextObjKey(mapKey, obj, stepIdx);
+  const isWikiOrBoard = (mapKey === "story-chapters" || mapKey === "no-map" || String(obj.taskId || "").startsWith("wiki_"));
+  return state.completedObjectives.has(uid)
+    || (!isWikiOrBoard && state.completedObjectives.has(getStableObjKey(mapKey, obj)))
+    || (tKey && state.completedObjectives.has(tKey));
 }
 
 function areAllTaskObjsDone(taskId) {
@@ -265,7 +279,7 @@ function savePrefs() {
   localStorage.setItem("tq_lang", state.lang);
   localStorage.setItem("tq_faction", state.faction);
   localStorage.setItem("tq_map_style", state.mapStyle);
-  localStorage.setItem("tq_sat_zoom", state.satZoom);
+  localStorage.setItem("tq_sat_zoom", state.satZoom); localStorage.setItem("tq_item_icon_size", state.itemIconSize); localStorage.setItem("tq_ui_theme", state.uiTheme); localStorage.setItem("tq_custom_accent", state.customAccent);
   localStorage.setItem("tq_hidden_maps", JSON.stringify([...state.hiddenMaps]));
   localStorage.setItem("tq_current_map", state.currentMapKey);
   localStorage.setItem("tq_selected_quests_" + gm, JSON.stringify([...state.selectedQuests]));
@@ -273,6 +287,8 @@ function savePrefs() {
   localStorage.setItem("tq_completed_objectives_" + gm, JSON.stringify([...state.completedObjectives]));
   localStorage.setItem("tq_active_key_spawns_" + gm, JSON.stringify([...state.activeKeySpawns]));
   localStorage.setItem("tq_tracked_keys", JSON.stringify([...state.trackedKeys.entries()]));
+  localStorage.setItem("tq_sidebar_collapsed_quests", JSON.stringify([...state.collapsedSidebarQuests]));
+  localStorage.setItem("tq_pack_collapsed", JSON.stringify([...state.packCollapsedGroups]));
   localStorage.setItem("tq_filters", JSON.stringify(getFilterState()));
 }
 
@@ -383,6 +399,221 @@ function tField(obj, base) {
   return state.lang === "de" ? (de || en || "") : (en || de || "");
 }
 
+function getItemIconStyle(isDossier = false) {
+  const mode = state.itemIconSize || "64";
+  if (mode === "orig" || (isDossier && mode === "auto")) {
+    return "max-height:140px;max-width:220px;width:auto;height:auto;object-fit:contain;background:#090c11;border:1px solid #334155;border-radius:6px;padding:3px;";
+  }
+  const h = mode === "48" ? 48 : 64;
+  return "height:" + h + "px;width:auto;max-width:" + (h * 2.5) + "px;object-fit:contain;background:#090c11;border:1px solid #334155;border-radius:6px;padding:2px;";
+}
+
+const UI_THEMES = {
+  blackred:{ accent: "#c82828", bg: "#060608", panel: "#0b0b0e", card: "#111116", border: "#231517", text: "#cbd5e1", dim: "#7c8594" },
+  cyber:   { accent: "#2b9fd6", bg: "#07090e", panel: "#0d121c", card: "#121926", border: "#1b2638", text: "#cbd5e1", dim: "#7c899c" },
+  tarkov:  { accent: "#b8942e", bg: "#080706", panel: "#100e0b", card: "#16130f", border: "#292318", text: "#d6d0c4", dim: "#8a8273" },
+  nvg:     { accent: "#1f9d4c", bg: "#040806", panel: "#08100c", card: "#0d1712", border: "#15291e", text: "#c4d9cc", dim: "#6f8c7a" },
+  stealth: { accent: "#8b46cc", bg: "#07060b", panel: "#0e0c16", card: "#14111f", border: "#221c36", text: "#cfcbe0", dim: "#7e7896" },
+  custom:  { accent: "#c82828", bg: "#060608", panel: "#0b0b0e", card: "#111116", border: "#222226", text: "#cbd5e1", dim: "#7c8594" }
+};
+
+function applyUiTheme() {
+  const t = UI_THEMES[state.uiTheme] || UI_THEMES.blackred;
+  const acc = state.uiTheme === "custom" ? (state.customAccent || "#c82828") : t.accent;
+  let st = document.getElementById("customThemeStyle");
+  if (!st) {
+    st = document.createElement("style");
+    st.id = "customThemeStyle";
+  }
+  document.head.appendChild(st);
+  st.textContent = [
+    "@keyframes hudPulse {",
+    "  0%, 100% { box-shadow: 0 0 6px " + acc + "; opacity: 1; }",
+    "  50% { box-shadow: 0 0 14px " + acc + "; opacity: 0.72; }",
+    "}",
+    ":root {",
+    "  --accent: " + acc + " !important;",
+    "  --bg: " + t.bg + " !important;",
+    "  --bg-main: " + t.bg + " !important;",
+    "  --panel: " + t.panel + " !important;",
+    "  --bg-panel: " + t.panel + " !important;",
+    "  --panel-2: " + t.card + " !important;",
+    "  --card: " + t.card + " !important;",
+    "  --bg-card: " + t.card + " !important;",
+    "  --border: " + t.border + " !important;",
+    "  --border-color: " + t.border + " !important;",
+    "  --text: " + t.text + " !important;",
+    "  --muted: " + t.dim + " !important;",
+    "}",
+    "body, #mapStage, #noMapQuestBoard {",
+    "  background-color: " + t.bg + " !important;",
+    "  background-image: radial-gradient(color-mix(in srgb, " + acc + " 12%, transparent) 1px, transparent 1px), radial-gradient(circle at 50% 0%, color-mix(in srgb, " + acc + " 7%, " + t.bg + "), " + t.bg + " 68%) !important;",
+    "  background-size: 24px 24px, 100% 100% !important;",
+    "  color: " + t.text + " !important;",
+    "}",
+    "h1, h2, h3, strong, .quest-title {",
+    "  color: " + t.text + " !important;",
+    "  letter-spacing: 0.01em !important;",
+    "}",
+    ".quest-sub, .muted, small {",
+    "  color: " + t.dim + " !important;",
+    "}",
+    "#sidebar {",
+    "  background: linear-gradient(180deg, color-mix(in srgb, " + acc + " 9%, " + t.panel + ") 0%, " + t.panel + " 16%, " + t.bg + " 100%) !important;",
+    "  border-right: 1px solid color-mix(in srgb, " + acc + " 24%, " + t.border + ") !important;",
+    "  box-shadow: 6px 0 32px rgba(0, 0, 0, 0.9) !important;",
+    "}",
+    "#packlistHud, #detailCard, .modal-card, #questDossierModal > div {",
+    "  background: color-mix(in srgb, " + t.panel + " 92%, transparent) !important;",
+    "  backdrop-filter: blur(14px) !important;",
+    "  border: 1px solid color-mix(in srgb, " + acc + " 26%, " + t.border + ") !important;",
+    "  border-top: 1px solid color-mix(in srgb, " + acc + " 48%, " + t.border + ") !important;",
+    "  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.92), inset 0 1px 0 color-mix(in srgb, " + acc + " 16%, transparent) !important;",
+    "}",
+    "#noMapQuestBoard [style*='#111827'], #settingsModal [style*='#111827'] {",
+    "  background: linear-gradient(180deg, color-mix(in srgb, " + acc + " 5%, " + t.panel + "), " + t.panel + ") !important;",
+    "  border: 1px solid " + t.border + " !important;",
+    "  border-top: 1px solid color-mix(in srgb, " + acc + " 35%, " + t.border + ") !important;",
+    "  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.78) !important;",
+    "}",
+    ".quest-item, .key-chip, select, input[type='text'], button.btn-small:not(.btn-accent),",
+    "#noMapQuestBoard [style*='#0f172a'], #settingsModal [style*='#0b0e14'],",
+    "#packlistHud [style*='#0b0e14'], #packlistHud [style*='#151c28'] {",
+    "  background-color: " + t.card + " !important;",
+    "  border-color: " + t.border + " !important;",
+    "  color: " + t.text + " !important;",
+    "  transition: transform 0.14s ease, border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease !important;",
+    "}",
+    ".quest-item:hover, .key-chip:hover, #noMapQuestBoard label[data-board-task]:hover, button.btn-small:hover {",
+    "  border-color: color-mix(in srgb, " + acc + " 55%, " + t.border + ") !important;",
+    "  background-color: color-mix(in srgb, " + acc + " 7%, " + t.card + ") !important;",
+    "  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5) !important;",
+    "}",
+    ".sidebar-top button, .sidebar-actions button, .packlist-header, .modal-header {",
+    "  background-color: " + t.card + " !important;",
+    "  border-color: " + t.border + " !important;",
+    "  color: " + t.text + " !important;",
+    "}",
+    "input[type='text']:focus, select:focus {",
+    "  outline: none !important;",
+    "  border-color: color-mix(in srgb, " + acc + " 80%, " + t.border + ") !important;",
+    "  box-shadow: 0 0 0 2px color-mix(in srgb, " + acc + " 20%, transparent) !important;",
+    "}",
+    "input[type='checkbox'] {",
+    "  appearance: none !important;",
+    "  -webkit-appearance: none !important;",
+    "  width: 14px !important;",
+    "  height: 14px !important;",
+    "  min-width: 14px !important;",
+    "  border-radius: 3px !important;",
+    "  border: 1px solid color-mix(in srgb, " + acc + " 45%, " + t.border + ") !important;",
+    "  background-color: " + t.bg + " !important;",
+    "  cursor: pointer !important;",
+    "  display: inline-grid !important;",
+    "  place-content: center !important;",
+    "}",
+    "input[type='checkbox']:checked {",
+    "  background-color: color-mix(in srgb, " + acc + " 78%, #000) !important;",
+    "  border-color: " + acc + " !important;",
+    "}",
+    "input[type='checkbox']:checked::after {",
+    "  content: '✓' !important;",
+    "  color: #e2e8f0 !important;",
+    "  font-size: 10px !important;",
+    "  font-weight: 800 !important;",
+    "  line-height: 1 !important;",
+    "}",
+    ".brand-dot, .logo-dot, .sidebar-header span:first-child {",
+    "  background-color: " + acc + " !important;",
+    "  animation: hudPulse 3s infinite ease-in-out !important;",
+    "}",
+    ".btn-accent, .floor-btn.active {",
+    "  background: linear-gradient(180deg, color-mix(in srgb, " + acc + " 85%, #000), color-mix(in srgb, " + acc + " 60%, #000)) !important;",
+    "  border-color: color-mix(in srgb, " + acc + " 85%, #fff) !important;",
+    "  color: #f1f5f9 !important;",
+    "  font-weight: 600 !important;",
+    "  box-shadow: 0 2px 10px color-mix(in srgb, " + acc + " 25%, transparent) !important;",
+    "}",
+    ".quest-item.selected {",
+    "  border-color: color-mix(in srgb, " + acc + " 55%, " + t.border + ") !important;",
+    "  background: linear-gradient(90deg, color-mix(in srgb, " + acc + " 12%, " + t.card + "), " + t.card + " 48%) !important;",
+    "  box-shadow: inset 3px 0 0 " + acc + ", 0 4px 12px rgba(0, 0, 0, 0.45) !important;",
+    "}",
+    "#noMapQuestBoard [style*='rgba(20,83,45'], #noMapQuestBoard [style*='#166534'] {",
+    "  background: color-mix(in srgb, " + acc + " 7%, " + t.card + ") !important;",
+    "  border-color: color-mix(in srgb, " + acc + " 30%, " + t.border + ") !important;",
+    "  color: " + t.text + " !important;",
+    "}",
+    "#noMapQuestBoard [style*='#4ade80'] strong {",
+    "  color: color-mix(in srgb, " + acc + " 90%, #fff) !important;",
+    "}",
+    "#noMapQuestBoard img, #questDossierModal img {",
+    "  filter: brightness(0.92) contrast(1.04) !important;",
+    "}",
+    ".detail-tag, .link-btn, #clearQuestsBtn, #packGroupToggleBtn,",
+    ".section-header span, .packlist-header span,",
+    "[style*='color:#38bdf8'], [style*='color: #38bdf8'] {",
+    "  color: color-mix(in srgb, " + acc + " 88%, #e2e8f0) !important;",
+    "}",
+    "[style*='border-left:3px solid #38bdf8'], [style*='border-left: 3px solid #38bdf8'] {",
+    "  border-left-color: " + acc + " !important;",
+    "}",
+    "[style*='#1e293b'], [style*='#263348'], [style*='#334155'] {",
+    "  border-color: " + t.border + " !important;",
+    "}",
+    "[style*='border-bottom:1px solid #1e293b'], [style*='border-top:1px solid'], [style*='border-top: 1px solid'] {",
+    "  border-color: " + t.border + " !important;",
+    "}",
+    "#liveRaidStatusPill, .floor-btn, .sidebar-header button,",
+    "body #packlistHud .packlist-group, body #packlistHud .packlist-item,",
+    "body #packlistHud [style*='#151c28'], body #packlistHud [style*='#0f172a'],",
+    "#questDossierModal [style*='#0b0e14'], #questDossierModal [style*='#151c28'],",
+    "#questDossierModal [style*='#090c11'], #questDossierModal [style*='#111827'],",
+    "#questDossierModal [style*='#0f172a'], #questDossierModal [style*='#0d131d'],",
+    "#questDossierModal [style*='rgba(15,23,42'], #questDossierModal table, #questDossierModal th, #questDossierModal td,",
+    "#noMapQuestBoard [style*='rgba(15,23,42'], .sub-item, .quest-done-btn {",
+    "  background: " + t.card + " !important;",
+    "  background-color: " + t.card + " !important;",
+    "  border-color: " + t.border + " !important;",
+    "  color: " + t.text + " !important;",
+    "}",
+    "#noMapQuestBoard label[style*='line-through'] {",
+    "  background-color: " + t.bg + " !important;",
+    "  color: " + t.dim + " !important;",
+    "  opacity: 0.65 !important;",
+    "}",
+    "::-webkit-scrollbar { width: 7px; height: 7px; }",
+    "::-webkit-scrollbar-track { background: " + t.bg + "; }",
+    "::-webkit-scrollbar-thumb { background: color-mix(in srgb, " + acc + " 35%, " + t.border + "); border-radius: 4px; }",
+    "::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, " + acc + " 70%, " + t.border + "); }"
+  ].join("\n");
+}
+
+function formatObjDescPlain(o) {
+  const rawDesc = tField(o, "description");
+  const allReqs = [...(o.requiredItems || []), ...(o.handoverItems || []), ...(o.neededKeys || [])];
+  if (!allReqs.length) return rawDesc;
+  const names = allReqs.map(it => tField(it, "name")).filter(Boolean);
+  if (!names.length) return rawDesc;
+
+  const isDe = state.lang === "de";
+  const maxCnt = Math.max(...allReqs.map(it => Number(it.count) || 1));
+  const low = rawDesc.toLowerCase();
+  const isMultiChoice = allReqs.length > 1;
+  const hasSpecificItem = rawDesc.includes(":") || names.some(n => low.includes(n.toLowerCase()));
+
+  if (/^(übergeben|abgeben|hand over|turn in|deliver)\b/i.test(rawDesc.trim()) && !hasSpecificItem) {
+    const listTxt = isMultiChoice
+      ? ((maxCnt > 1 ? maxCnt + "x " : "") + (isDe ? "(Auswahl: " : "(any of: ") + names.join(", ") + ")")
+      : ((maxCnt > 1 ? maxCnt + "x " : "") + names[0]);
+    return rawDesc.replace(/[:.\s]+$/, "") + ": " + listTxt;
+  }
+  if (maxCnt > 1 && !new RegExp("\\b" + maxCnt + "\\b").test(rawDesc)) {
+    return maxCnt + "x " + rawDesc;
+  }
+  return rawDesc;
+}
+
 function getTraderName(tr) {
   if (!tr) return "";
   const id = tr.id || "";
@@ -410,8 +641,18 @@ function updateStyleButtonLabel() {
 }
 
 async function init() {
+  applyUiTheme();
   try { state.maps = await (await fetch(getMasterDataUrl())).json(); }
   catch (err) { alert((state.lang === "de" ? "Fehler beim Laden der Master-JSON: " : "Error loading Master JSON: ") + err.message); return; }
+  for (const [mKey, mObj] of Object.entries(state.maps || {})) {
+    (mObj?.questObjectives || []).forEach((o, idx) => {
+      if (isObjDone(mKey, o, idx)) {
+        state.completedObjectives.add(getStableObjKey(mKey, o));
+        const tk = getTextObjKey(mKey, o);
+        if (tk) state.completedObjectives.add(tk);
+      }
+    });
+  }
   try { applyFilterState(JSON.parse(localStorage.getItem("tq_filters") || "null")); } catch (e) {}
   if (els.gameModeToggle) els.gameModeToggle.textContent = state.gameMode.toUpperCase();
   els.langToggle.textContent = state.lang.toUpperCase();
@@ -658,14 +899,15 @@ function getUniqueMapQuests(mapObj) {
     }
     const qEntry = map.get(obj.taskId);
     const uid = getObjUid(state.currentMapKey, obj, idx);
-    const dedupKey = (obj.objectiveId || (obj.description_en || obj.description_de || "").trim().toLowerCase()) + "::" + (obj.floor || "");
+    const isBoardList = (state.currentMapKey === "story-chapters" || state.currentMapKey === "no-map");
+    const dedupKey = (obj.objectiveId || (obj.description_en || obj.description_de || "").trim().toLowerCase()) + "::" + (obj.floor || "") + (isBoardList ? "::" + idx : "");
 
     if (qEntry._seenObjKeys.has(dedupKey)) {
       const existingObj = qEntry._seenObjKeys.get(dedupKey);
       existingObj._allUids.push(uid);
       if (!existingObj.wikiImages?.length && obj.wikiImages?.length) existingObj.wikiImages = obj.wikiImages;
     } else {
-      const newObj = { ...obj, _uid: uid, _allUids: [uid] };
+      const newObj = { ...obj, _uid: uid, _allUids: [uid], _origIdx: obj._origIdx !== undefined ? obj._origIdx : idx };
       qEntry._seenObjKeys.set(dedupKey, newObj);
       qEntry.objectives.push(newObj);
     }
@@ -686,16 +928,21 @@ function getAllTaskUidsAcrossMaps(taskId) {
 
 function toggleSingleObjective(taskId, uid, allUids, extraUids = null, objRef = null, mapKey = null) {
   const targetUids = (Array.isArray(extraUids) && extraUids.length) ? extraUids : [uid];
-  const sKey = objRef ? getStableObjKey(mapKey || state.currentMapKey, objRef) : null;
+  const activeMk = mapKey || state.currentMapKey;
+  const stepIdx = objRef && objRef._origIdx !== undefined ? objRef._origIdx : null;
+  const sKey = objRef ? getStableObjKey(activeMk, objRef) : null;
+  const tKey = objRef ? getTextObjKey(activeMk, objRef, stepIdx) : null;
 
-  if (state.completedObjectives.has(uid) || (sKey && state.completedObjectives.has(sKey))) {
+  if (state.completedObjectives.has(uid) || (sKey && state.completedObjectives.has(sKey)) || (tKey && state.completedObjectives.has(tKey))) {
     for (const id of targetUids) state.completedObjectives.delete(id);
     if (sKey) state.completedObjectives.delete(sKey);
+    if (tKey) state.completedObjectives.delete(tKey);
     state.completedQuests.delete(taskId);
     state.selectedQuests.add(taskId);
   } else {
     for (const id of targetUids) state.completedObjectives.add(id);
     if (sKey) state.completedObjectives.add(sKey);
+    if (tKey) state.completedObjectives.add(tKey);
     if (areAllTaskObjsDone(taskId)) {
       state.completedQuests.add(taskId);
       state.selectedQuests.delete(taskId);
@@ -706,6 +953,21 @@ function toggleSingleObjective(taskId, uid, allUids, extraUids = null, objRef = 
 
 function openQuestDetail(q) {
   if (!q?.objectives.length) return;
+  if (state.currentMapKey === "no-map" || state.currentMapKey === "story-chapters") {
+    els.detailCard.classList.add("hidden");
+    const targetCard = document.getElementById("board-quest-" + q.taskId);
+    if (targetCard) {
+      targetCard.scrollIntoView({ behavior: "smooth", block: "start" });
+      targetCard.style.transition = "border-color 0.25s, box-shadow 0.25s";
+      targetCard.style.borderColor = "var(--accent, #c82828)";
+      targetCard.style.boxShadow = "0 0 0 2px color-mix(in srgb, var(--accent, #c82828) 40%, transparent)";
+      setTimeout(() => {
+        targetCard.style.borderColor = "var(--border, #231517)";
+        targetCard.style.boxShadow = "none";
+      }, 1400);
+    }
+    return;
+  }
   const isDe = state.lang === "de";
   const first = q.objectives.at(0);
   const descs = [...new Set(q.objectives.map(o => tField(o, "description")).filter(Boolean))];
@@ -726,10 +988,15 @@ function openQuestDetail(q) {
   const bodyTxt = descs.join("\n• ") + (keys ? (isDe ? "\n🔑 Schlüssel: " : "\n🔑 Keys: ") + keys : "") + (items ? "\n📦 Items: " + items : "") + (isDe ? "\nStockwerk: " : "\nFloor: ") + floors + noPinHint;
   showDetails(q.traderName, q.name, bodyTxt, tField(first, "wikiGuide"), first.wikiImages || []);
   const dB = document.createElement("button");
-  dB.className = "btn-small btn-accent"; dB.style.marginTop = "10px"; dB.textContent = isDe ? "📖 Quest-Details" : "📖 Quest Details";
+  dB.className = "btn-small btn-accent";
+  dB.style.cssText = "margin:4px 0 10px 0;width:100%;";
+  dB.textContent = isDe ? "📖 Quest-Details & Bilder öffnen" : "📖 Open Quest Details & Images";
   dB.onclick = () => openQuestDossierModal(q);
-  els.detailContent.appendChild(dB);
+  const h3El = els.detailContent.querySelector("h3");
+  if (h3El) h3El.insertAdjacentElement("afterend", dB);
+  else els.detailContent.insertBefore(dB, els.detailContent.firstChild);
 }
+
 function renderQuestList() {
   const mapObj = state.maps[state.currentMapKey];
   if (!mapObj) return;
@@ -744,9 +1011,38 @@ function renderQuestList() {
     return state.completedQuests.has(q.taskId) || (q.objectives.length > 0 && q.objectives.every((o, i) => isObjDone(state.currentMapKey, o, i)));
   };
 
+  const activeMultiQuests = uniqueQuests.filter(q => state.selectedQuests.has(q.taskId) && !isMapQuestDone(q) && q.objectives.length > 1);
   els.selectedQuestCount.textContent = uniqueQuests.filter(q => state.selectedQuests.has(q.taskId) && !isMapQuestDone(q)).length;
   if (els.completedQuestCount) {
     els.completedQuestCount.textContent = uniqueQuests.filter(q => isMapQuestDone(q)).length;
+  }
+  const filterRowEl = els.showCompletedQuests?.closest("label")?.parentElement || els.clearQuestsBtn?.parentElement;
+  if (filterRowEl) {
+    let toggleAllSubsBtn = document.getElementById("toggleAllSidebarSubsBtn");
+    if (!toggleAllSubsBtn) {
+      filterRowEl.style.display = "flex";
+      filterRowEl.style.alignItems = "center";
+      filterRowEl.style.gap = "12px";
+      toggleAllSubsBtn = document.createElement("button");
+      toggleAllSubsBtn.id = "toggleAllSidebarSubsBtn";
+      toggleAllSubsBtn.type = "button";
+      toggleAllSubsBtn.style.cssText = "margin-left:auto;background:none;border:none;color:#94a3b8;font-size:0.74rem;cursor:pointer;padding:0;white-space:nowrap;";
+      filterRowEl.appendChild(toggleAllSubsBtn);
+    }
+    toggleAllSubsBtn.style.display = activeMultiQuests.length ? "" : "none";
+    const allCollapsed = activeMultiQuests.length > 0 && activeMultiQuests.every(q => state.collapsedSidebarQuests.has(q.taskId));
+    toggleAllSubsBtn.textContent = allCollapsed
+      ? (isDe ? "▸ Alle ausklappen" : "▸ Expand all")
+      : (isDe ? "▾ Alle einklappen" : "▾ Collapse all");
+    toggleAllSubsBtn.onclick = () => {
+      if (allCollapsed) {
+        for (const q of activeMultiQuests) state.collapsedSidebarQuests.delete(q.taskId);
+      } else {
+        for (const q of activeMultiQuests) state.collapsedSidebarQuests.add(q.taskId);
+      }
+      savePrefs();
+      renderQuestList();
+    };
   }
   els.questList.innerHTML = "";
 
@@ -769,9 +1065,35 @@ function renderQuestList() {
     const left = document.createElement("div");
     left.className = "quest-left"; left.style.flex = "1";
     const chk = document.createElement("input"); chk.type = "checkbox"; chk.checked = isSel;
+    const isSubCollapsed = state.collapsedSidebarQuests.has(q.taskId);
     const meta = document.createElement("div"); meta.className = "quest-meta";
     meta.innerHTML = '<div class="quest-title">' + q.name + '</div><div class="quest-sub">' + q.traderName + ' • ' + spotLabel + (q.kappa ? " • Kappa" : "") + '</div>';
     left.appendChild(chk); left.appendChild(meta);
+
+    const subToggleBtn = document.createElement("button");
+    if (isSel && q.objectives.length > 1) {
+      subToggleBtn.type = "button";
+      subToggleBtn.title = isDe ? (isSubCollapsed ? "Teilziele ausklappen" : "Teilziele einklappen") : (isSubCollapsed ? "Expand objectives" : "Collapse objectives");
+      subToggleBtn.textContent = isSubCollapsed ? "▸" : "▾";
+      subToggleBtn.style.cssText = "background:transparent;border:1px solid #334155;color:#94a3b8;border-radius:5px;width:24px;height:24px;font-size:0.78rem;cursor:pointer;margin-right:4px;flex-shrink:0;";
+      subToggleBtn.onclick = (e) => {
+        e.stopPropagation();
+        if (state.collapsedSidebarQuests.has(q.taskId)) state.collapsedSidebarQuests.delete(q.taskId);
+        else state.collapsedSidebarQuests.add(q.taskId);
+        savePrefs();
+        renderQuestList();
+      };
+    }
+
+    const dossierSideBtn = document.createElement("button");
+    dossierSideBtn.type = "button";
+    dossierSideBtn.title = isDe ? "Quest-Details öffnen" : "Open Quest Details";
+    dossierSideBtn.textContent = "📖";
+    dossierSideBtn.style.cssText = "background:transparent;border:1px solid #334155;color:#38bdf8;border-radius:5px;width:24px;height:24px;font-size:0.74rem;cursor:pointer;margin-right:4px;flex-shrink:0;";
+    dossierSideBtn.onclick = (e) => {
+      e.stopPropagation();
+      if (typeof openQuestDossierModal === "function") openQuestDossierModal(q);
+    };
 
     const doneBtn = document.createElement("button");
     doneBtn.type = "button"; doneBtn.className = "quest-done-btn";
@@ -817,9 +1139,12 @@ function renderQuestList() {
       openQuestDetail(q);
     };
 
-    item.appendChild(left); item.appendChild(doneBtn);
+    item.appendChild(left);
+    if (isSel && q.objectives.length > 1) item.appendChild(subToggleBtn);
+    item.appendChild(dossierSideBtn);
+    item.appendChild(doneBtn);
 
-    if (isSel && q.objectives.length > 1) {
+    if (isSel && q.objectives.length > 1 && !isSubCollapsed) {
       const subList = document.createElement("div");
       subList.style.cssText = "width:100%;margin-top:6px;padding-top:6px;padding-left:20px;border-top:1px solid rgba(51,65,85,0.65);display:flex;flex-direction:column;gap:4px;";
       subList.onclick = (e) => e.stopPropagation();
@@ -834,7 +1159,7 @@ function renderQuestList() {
         sChk.style.cssText = "margin-top:2px;accent-color:#38bdf8;cursor:pointer;";
         sChk.onchange = () => toggleSingleObjective(q.taskId, obj._uid, allUids, obj._allUids, obj, state.currentMapKey);
 
-        const desc = tField(obj, "description");
+        const desc = formatObjDescPlain(obj);
         const shortDesc = desc ? (desc.length > 52 ? desc.slice(0, 50) + "…" : desc) : "Spot #" + (idx + 1);
         const flTxt = obj.floor ? " [" + formatFloorName(obj.floor) + "]" : "";
         const txt = document.createElement("span");
@@ -1128,14 +1453,18 @@ function appendKeyLockNavigator(container, keyObj, onRefreshPopup) {
     prevBtn.textContent = "◀"; prevBtn.disabled = locks.length <= 1;
     prevBtn.onclick = async () => { await focusKeyLock(keyObj, curIdx - 1); if (onRefreshPopup) onRefreshPopup(); };
 
-    const lbl = document.createElement("span");
+    const lbl = document.createElement("button");
+    lbl.type = "button";
+    lbl.className = "btn-small";
     const curLk = locks[curIdx % locks.length];
     const mLbl = isDe ? curLk.mapName_de : curLk.mapName_en;
-    lbl.style.cssText = "flex:1;text-align:center;font-size:0.78rem;font-weight:700;color:#facc15;";
-    lbl.textContent = (isDe ? "Tür " : "Door ") + ((curIdx % locks.length) + 1) + " / " + locks.length + " (" + mLbl + ")";
+    lbl.style.cssText = "flex:1;text-align:center;font-size:0.78rem;font-weight:700;color:#facc15;cursor:pointer;padding:4px 6px;";
+    lbl.title = isDe ? "Auf diese Tür zentrieren" : "Center on this door";
+    lbl.textContent = "🚪 " + (isDe ? "Tür " : "Door ") + ((curIdx % locks.length) + 1) + " / " + locks.length + " (" + mLbl + ")";
+    lbl.onclick = async () => { await focusKeyLock(keyObj, curIdx); if (onRefreshPopup) onRefreshPopup(); };
 
     const nextBtn = document.createElement("button");
-    nextBtn.className = "btn-small"; nextBtn.style.cssText = "background:#1e293b;color:#f1f5f9;border:1px solid #334155;padding:4px 8px;";
+    nextBtn.className = "btn-small"; nextBtn.style.cssText = "padding:4px 8px;";
     nextBtn.textContent = "▶"; nextBtn.disabled = locks.length <= 1;
     nextBtn.onclick = async () => { await focusKeyLock(keyObj, curIdx + 1); if (onRefreshPopup) onRefreshPopup(); };
 
@@ -1143,10 +1472,11 @@ function appendKeyLockNavigator(container, keyObj, onRefreshPopup) {
   }
   container.appendChild(box);
 }
-function openKeySourceDetail(keyObj) {
+function openKeySourceDetail(keyObj, doorFloor = null) {
   if (!keyObj) return;
   const isDe = state.lang === "de";
   const lines = [];
+  if (doorFloor) lines.push((isDe ? "🚪 Tür-Stockwerk: " : "🚪 Door Floor: ") + formatFloorName(doorFloor));
   if (keyObj.avg24hPrice) lines.push((isDe ? "💰 Flohmarkt (24h Ø): ~" : "💰 Flea Market (24h avg): ~") + keyObj.avg24hPrice.toLocaleString() + " ₽");
   if (keyObj.traders?.length) lines.push((isDe ? "\n🏪 Händler:\n• " : "\n🏪 Traders:\n• ") + keyObj.traders.join("\n• "));
   if (keyObj.questRewards?.length) {
@@ -1492,8 +1822,8 @@ function renderMarkers() {
     const lockBody = priceLine + (isDe ? "Stockwerk: " : "Floor: ") + formatFloorName(lk.floor);
     const lockTag = isDe ? "Schlüsseltür" : "Locked Door";
     const openLockPopup = () => {
-      showDetails(lockTag, kName, lockBody);
-      if (fullKey) appendKeySpawnNavigator(els.detailContent, fullKey, openLockPopup);
+      if (fullKey) openKeySourceDetail(fullKey, lk.floor);
+      else showDetails(lockTag, kName, lockBody);
     };
     addPin(lk, isQuestKey ? "#facc15" : "#a855f7", lbl, isQuestKey, openLockPopup, [], null, [], lockTag + ": " + kName, lockBody);
   }
@@ -1618,17 +1948,49 @@ function renderMarkers() {
       const cards = selQuests.map(q => {
         const first = q.objectives.at(0) || {};
         let openCount = 0;
+        const enrichHandoverDesc = (o, rawDesc) => {
+          const allReqs = [...(o.requiredItems || []), ...(o.handoverItems || []), ...(o.neededKeys || [])];
+          if (!allReqs.length) return rawDesc;
+          const names = allReqs.map(it => tField(it, "name")).filter(Boolean);
+          if (!names.length) return rawDesc;
+
+          const maxCnt = Math.max(...allReqs.map(it => Number(it.count) || 1));
+          const low = rawDesc.toLowerCase();
+          const isMultiChoice = allReqs.length > 1;
+          const hasSpecificItem = rawDesc.includes(":") || names.some(n => low.includes(n.toLowerCase()));
+
+          if (/^(übergeben|abgeben|hand over|turn in|deliver)\b/i.test(rawDesc.trim()) && !hasSpecificItem) {
+            const listTxt = isMultiChoice
+              ? ((maxCnt > 1 ? maxCnt + "x " : "") + (isDe ? "(Auswahl: " : "(any of: ") + names.join(", ") + ")")
+              : ((maxCnt > 1 ? maxCnt + "x " : "") + names[0]);
+            return rawDesc.replace(/[:.\s]+$/, "") + ": " + listTxt;
+          }
+          if (maxCnt > 1 && !new RegExp("\\b" + maxCnt + "\\b").test(rawDesc)) {
+            return "<strong>" + maxCnt + "x</strong> " + rawDesc;
+          }
+          return rawDesc;
+        };
+
+        const hasBuildParts = q.objectives.some(o => (o.buildParts || []).length > 0);
         const rowsHtml = q.objectives.map((o, idx) => {
           const done = isObjDone(state.currentMapKey, o, idx);
           if (!done) openCount++;
-          const desc = tField(o, "description");
+          const desc = enrichHandoverDesc(o, tField(o, "description"));
           const badges = detectMapBadges((o.description_en || "") + " " + desc);
           const badgeHtml = badges.map(b => '<span style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:4px;padding:1px 6px;font-size:0.7rem;margin-left:6px;white-space:nowrap;">📍 ' + b + '</span>').join("");
+          const objIcons = hasBuildParts ? [] : [...new Map([...(o.requiredItems || []), ...(o.handoverItems || []), ...(o.neededKeys || [])].filter(it => it && it.iconLink).map(it => [it.id || it.iconLink, it])).values()];
+          const iconsHtml = objIcons.length
+            ? '<div style="display:flex;align-items:center;gap:5px;flex-shrink:0;margin-left:auto;">' + objIcons.slice(0, 6).map(it => {
+                const gridSrc = it.iconLink.replace("-icon.webp", "-grid-image.webp");
+                return '<img src="' + gridSrc + '" onerror="this.onerror=null;this.src=\'' + it.iconLink + '\'" title="' + (tField(it, "name") || "") + '" style="' + getItemIconStyle(false) + '" />';
+              }).join("") + '</div>'
+            : "";
           return (
-            '<label data-board-task="' + q.taskId + '" data-board-idx="' + idx + '" style="display:flex;align-items:flex-start;gap:8px;padding:7px 10px;border-radius:7px;background:' + (done ? 'rgba(15,23,42,0.45)' : '#0f172a') + ';border:1px solid ' + (done ? '#1e293b' : '#263348') + ';cursor:pointer;color:' + (done ? '#64748b;text-decoration:line-through' : '#f1f5f9') + ';">' +
-              '<input type="checkbox" ' + (done ? 'checked' : '') + ' style="margin-top:3px;accent-color:#38bdf8;cursor:pointer;" />' +
-              '<span style="color:#64748b;font-weight:700;font-size:0.76rem;min-width:26px;margin-top:1px;">#' + (idx + 1) + '</span>' +
+            '<label data-board-task="' + q.taskId + '" data-board-idx="' + idx + '" style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:7px;background:' + (done ? 'rgba(15,23,42,0.45)' : '#0f172a') + ';border:1px solid ' + (done ? '#1e293b' : '#263348') + ';cursor:pointer;color:' + (done ? '#64748b;text-decoration:line-through' : '#f1f5f9') + ';">' +
+              '<input type="checkbox" ' + (done ? 'checked' : '') + ' style="accent-color:#38bdf8;cursor:pointer;" />' +
+              '<span style="color:#64748b;font-weight:700;font-size:0.76rem;min-width:26px;">#' + (idx + 1) + '</span>' +
               '<div style="flex:1;line-height:1.38;">' + formatStepDesc(desc) + badgeHtml + '</div>' +
+              iconsHtml +
             '</label>'
           );
         }).join("");
@@ -1638,12 +2000,22 @@ function renderMarkers() {
         const imgs = [...new Set(q.objectives.flatMap(o => o.wikiImages || []))];
         const imgHtml = imgs.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px;margin-top:12px;">' + imgs.map(src => '<div style="background:#0f172a;border:1px solid #334155;border-radius:7px;overflow:hidden;cursor:pointer;"><img class="nomap-thumb" src="' + encodeURI(src) + '" style="width:100%;height:88px;object-fit:cover;display:block;" /><div style="padding:3px 6px;font-size:0.68rem;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' + prettyImgLabel(src) + '">' + prettyImgLabel(src) + '</div></div>').join('') + '</div>' : '';
         const gdHtml = first.wikiGuide ? '<div style="margin-top:12px;padding:12px 14px;background:#0f172a;border-left:3px solid #38bdf8;border-radius:7px;line-height:1.5;font-size:0.82rem;">' + (typeof formatGuideStructured === 'function' ? formatGuideStructured(tField(first, "wikiGuide")) : tField(first, "wikiGuide")) + '</div>' : '';
-        return '<div style="background:#111827;border:1px solid #1e293b;border-radius:10px;padding:16px 18px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #1e293b;"><strong style="color:#f8fafc;font-size:1.05rem;">' + q.name + '</strong><span style="font-size:0.75rem;color:#38bdf8;background:#0f172a;border:1px solid #334155;padding:2px 10px;border-radius:99px;">' + q.traderName + ' • ' + openCount + '/' + q.objectives.length + (isDe ? ' offen' : ' left') + '</span></div><div style="font-size:0.83rem;">' + objHtml + '</div>' + imgHtml + rwHtml + gdHtml + '</div>';
+        const dossierBtnLabel = hasBuildParts
+          ? (isDe ? '🛠️ Einkaufsliste &amp; Details' : '🛠️ Shopping List &amp; Details')
+          : (isDe ? '📖 Quest-Details' : '📖 Quest Details');
+        return '<div id="board-quest-' + q.taskId + '" style="background:#111827;border:1px solid #1e293b;border-radius:10px;padding:16px 18px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #1e293b;"><strong style="color:#f8fafc;font-size:1.05rem;">' + q.name + '</strong><div style="display:flex;align-items:center;gap:8px;"><button type="button" data-board-dossier="' + q.taskId + '" class="btn-small btn-accent" style="padding:3px 10px;font-size:0.75rem;">' + dossierBtnLabel + '</button><span style="font-size:0.75rem;color:#38bdf8;background:#0f172a;border:1px solid #334155;padding:2px 10px;border-radius:99px;">' + q.traderName + ' • ' + openCount + '/' + q.objectives.length + (isDe ? ' offen' : ' left') + '</span></div></div><div style="font-size:0.83rem;">' + objHtml + '</div>' + imgHtml + rwHtml + gdHtml + '</div>';
       }).join('');
       const boardTitle = isStory
         ? (isDe ? '📖 Aktive Story-Kapitel (' : '📖 Active Story Chapters (')
         : (isDe ? '🌐 Aktive Quests ohne feste Karte (' : '🌐 Active Global / Multi-Map Quests (');
       board.innerHTML = '<div style="max-width:980px;margin:0 auto;display:grid;gap:16px;"><h2 style="margin:0;color:#38bdf8;font-size:1.15rem;">' + boardTitle + selQuests.length + ')</h2>' + cards + '</div>';
+      board.querySelectorAll("button[data-board-dossier]").forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const qObj = selQuests.find(x => x.taskId === btn.dataset.boardDossier);
+          if (qObj && typeof openQuestDossierModal === "function") openQuestDossierModal(qObj);
+        };
+      });
       board.querySelectorAll("label[data-board-task]").forEach(lbl => {
         const chk = lbl.querySelector("input");
         if (!chk) return;
@@ -1763,23 +2135,32 @@ function renderMarkers() {
       const bodyTxt = qBodyTxt + (keys ? (isDe ? "\n🔑 Schlüssel: " : "\n🔑 Keys: ") + keys : "") + (items ? "\n📦 Items: " + items : "") + (isDe ? "\nStockwerk: " : "\nFloor: ") + formatFloorName(obj.floor);
       showDetails(getTraderName(obj.trader), qTaskName, bodyTxt, tField(obj, "wikiGuide"), spotImgs);
 
+      const topActions = document.createElement("div");
+      topActions.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px 0;";
+
       const doneSpotBtn = document.createElement("button");
-      doneSpotBtn.className = "btn-small btn-accent"; doneSpotBtn.style.marginTop = "10px";
-      doneSpotBtn.textContent = isDe ? "✅ Diesen Spot erledigt / ausblenden" : "✅ Mark spot done / hide";
+      doneSpotBtn.className = "btn-small btn-accent";
+      doneSpotBtn.style.flex = "1";
+      doneSpotBtn.textContent = isDe ? "✅ Spot erledigt" : "✅ Spot done";
       doneSpotBtn.onclick = () => {
         toggleSingleObjective(obj.taskId, uid, taskUidsMap.get(obj.taskId) || [], pinGroup.uids, obj, state.currentMapKey);
         els.detailCard.classList.add("hidden");
       };
-      els.detailContent.appendChild(doneSpotBtn);
+      topActions.appendChild(doneSpotBtn);
+
       const fQ = getUniqueMapQuests(mapObj).find(x => x.taskId === obj.taskId);
       if (fQ) {
         const dB = document.createElement("button");
         dB.className = "btn-small";
-        dB.style.cssText = "margin-top:10px;margin-left:8px;background:#1e293b;color:#38bdf8;border:1px solid #334155;";
+        dB.style.cssText = "background:#1e293b;color:#38bdf8;border:1px solid #334155;";
         dB.textContent = isDe ? "📖 Quest-Details" : "📖 Quest Details";
         dB.onclick = () => openQuestDossierModal(fQ);
-        els.detailContent.appendChild(dB);
+        topActions.appendChild(dB);
       }
+
+      const h3Pin = els.detailContent.querySelector("h3");
+      if (h3Pin) h3Pin.insertAdjacentElement("afterend", topActions);
+      else els.detailContent.insertBefore(topActions, els.detailContent.firstChild);
     }, spotImgs, null, [], "Quest: " + qTaskName, qBodyTxt);
   });
   const gps = liveSyncState.currentGps;
@@ -2040,11 +2421,18 @@ window.addEventListener("click", function(ev){
   if(!im) return;
   ev.preventDefault(); ev.stopPropagation();
   var all = Array.from(im.parentElement.querySelectorAll("img"));
-  var slides = all.map(function(x){ return { src: decodeURI(x.getAttribute("src") || ""), caption: "" }; });
-  openImageLightbox(state.lang === "de" ? "Quest-Bild" : "Quest Image", slides, Math.max(0, all.indexOf(im)));
+  var slides = all.map(function(x){
+    return {
+      src: decodeURI(x.getAttribute("src") || ""),
+      caption: x.getAttribute("title") || x.getAttribute("alt") || ""
+    };
+  });
+  var clickedTitle = im.getAttribute("title") || im.getAttribute("alt") || (state.lang === "de" ? "Quest-Bild" : "Quest Image");
+  openImageLightbox(clickedTitle, slides, Math.max(0, all.indexOf(im)));
   var lb = document.getElementById("imageLightbox");
   if(lb){ lb.classList.remove("hidden"); lb.style.setProperty("z-index", "99999", "important"); }
 }, true);
+
 // === TARKOV LIVE-SYNC, GPS, RAID-TIMER, AUTO-BACKUP & AUTO-LOAD ===
 const liveSyncState = {
   enabled: localStorage.getItem("tq_sync_enabled") !== "false",
@@ -2071,6 +2459,8 @@ function buildBackupPayload() {
     selectedQuests: [...state.selectedQuests], completedQuests: [...state.completedQuests],
     completedObjectives: [...state.completedObjectives],
     activeKeySpawns: [...state.activeKeySpawns], trackedKeys: [...state.trackedKeys.entries()],
+    collapsedSidebarQuests: [...state.collapsedSidebarQuests],
+    packCollapsedGroups: [...state.packCollapsedGroups],
     filters: getFilterState()
   };
 }
@@ -2130,6 +2520,8 @@ async function applyBackupObject(data, silent = false) {
   if (Array.isArray(data.completedObjectives)) state.completedObjectives = new Set(data.completedObjectives);
   if (Array.isArray(data.activeKeySpawns)) state.activeKeySpawns = new Set(data.activeKeySpawns);
   if (Array.isArray(data.trackedKeys)) state.trackedKeys = new Map(data.trackedKeys);
+  if (Array.isArray(data.collapsedSidebarQuests)) state.collapsedSidebarQuests = new Set(data.collapsedSidebarQuests);
+  if (Array.isArray(data.packCollapsedGroups)) state.packCollapsedGroups = new Set(data.packCollapsedGroups);
   applyFilterState(data.filters);
   els.langToggle.textContent = state.lang.toUpperCase();
   els.factionSelect.value = state.faction;
@@ -2143,26 +2535,105 @@ function ensureLiveSyncSettingsUI() {
   if (!els.saveSettingsBtn || document.getElementById("liveSyncSettingsBox")) return;
   const isDe = state.lang === "de";
   const footer = els.saveSettingsBtn.parentElement;
+  const modalCard = footer.parentElement;
+  if (modalCard) {
+    modalCard.style.maxWidth = "860px";
+    modalCard.style.width = "94vw";
+  }
+
+  // 1. Item-Bildgröße thematisch direkt unter die Satelliten-Qualität schieben
+  if (els.satZoomSelect && !document.getElementById("iconSizeSettingRow")) {
+    const iconRow = document.createElement("div");
+    iconRow.id = "iconSizeSettingRow";
+    iconRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;padding:8px 10px;background:#0b0e14;border:1px solid #1e293b;border-radius:8px;";
+    iconRow.innerHTML =
+      '<span style="font-size:0.82rem;color:#e2e8f0;font-weight:600;">' + (isDe ? '🖼️ Größe der Quest-Item-Bilder' : '🖼️ Quest Item Icon Size') + '</span>' +
+      '<select id="selItemIconSize" style="background:#0f172a;border:1px solid #334155;color:#f1f5f9;border-radius:6px;padding:5px 10px;font-size:0.8rem;">' +
+        '<option value="64">Standard (64 px)</option>' +
+        '<option value="auto">' + (isDe ? '64 px + Original im Dossier' : '64 px + Original in Dossier') + '</option>' +
+        '<option value="orig">' + (isDe ? 'Überall Originalgröße (1:1)' : 'Original size everywhere (1:1)') + '</option>' +
+        '<option value="48">' + (isDe ? 'Kompakt (48 px)' : 'Compact (48 px)') + '</option>' +
+      '</select>';
+    const satBlock = els.satZoomSelect.closest(".settings-group") || els.satZoomSelect.parentElement;
+    if (satBlock) satBlock.insertAdjacentElement("afterend", iconRow);
+
+    const themeRow = document.createElement("div");
+    themeRow.id = "themeSettingRow";
+    themeRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;padding:8px 10px;background:#0b0e14;border:1px solid #1e293b;border-radius:8px;";
+    themeRow.innerHTML =
+      '<span style="font-size:0.82rem;color:#e2e8f0;font-weight:600;">' + (isDe ? '🎨 Design &amp; Farbschema' : '🎨 UI Theme &amp; Colors') + '</span>' +
+      '<div style="display:flex;align-items:center;gap:8px;">' +
+        '<select id="selUiTheme" style="background:#0f172a;border:1px solid #334155;color:#f1f5f9;border-radius:6px;padding:5px 10px;font-size:0.8rem;">' +
+          '<option value="blackred">🔴 TarkovNav Rot &amp; Schwarz (Standard)</option>' +
+          '<option value="cyber">💠 Cyber Blue</option>' +
+          '<option value="tarkov">🏆 Tarkov Gold / Tactical</option>' +
+          '<option value="nvg">🟢 BEAR Night-Vision</option>' +
+          '<option value="stealth">🟣 Cultist Violet</option>' +
+          '<option value="custom">' + (isDe ? '🖌️ Eigene Akzentfarbe...' : '🖌️ Custom Accent Color...') + '</option>' +
+        '</select>' +
+        '<input type="color" id="inpCustomAccent" value="' + (state.customAccent || "#ef4444") + '" title="' + (isDe ? 'Eigene Akzentfarbe wählen' : 'Pick custom accent color') + '" style="width:32px;height:28px;border:1px solid #334155;border-radius:6px;background:transparent;cursor:pointer;padding:0;" />' +
+      '</div>';
+    iconRow.insertAdjacentElement("afterend", themeRow);
+
+    const selTh = document.getElementById("selUiTheme");
+    const inpCol = document.getElementById("inpCustomAccent");
+    if (selTh && inpCol) {
+      selTh.value = state.uiTheme;
+      inpCol.style.display = state.uiTheme === "custom" ? "" : "none";
+      selTh.onchange = () => {
+        state.uiTheme = selTh.value;
+        inpCol.style.display = state.uiTheme === "custom" ? "" : "none";
+        applyUiTheme();
+        savePrefs();
+      };
+      inpCol.oninput = () => {
+        state.customAccent = inpCol.value;
+        state.uiTheme = "custom";
+        selTh.value = "custom";
+        applyUiTheme();
+        savePrefs();
+      };
+    }
+  }
+
+  // 2. Saubere 2-Spalten-Karten für Live-Sync, GPS & Backup
   const box = document.createElement("div");
   box.id = "liveSyncSettingsBox";
-  box.style.cssText = "margin-top:12px;padding-top:10px;border-top:1px solid #334155;display:flex;flex-direction:column;gap:6px;";
+  box.style.cssText = "margin-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px;";
   box.innerHTML =
-    '<div style="font-weight:700;color:#38bdf8;font-size:0.88rem;">' + (isDe ? '🔄 Tarkov Live-Sync, GPS &amp; Auto-Backup' : '🔄 Tarkov Live-Sync, GPS &amp; Auto-Backup') + '</div>' +
-    '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncEnabled"> ' + (isDe ? 'Quests &amp; Marker-Spots automatisch aktivieren / abhaken' : 'Auto-activate &amp; check off quests &amp; marker spots') + '</label>' +
-    '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncAutoMap"> ' + (isDe ? 'Karte bei Raid-Start automatisch wechseln' : 'Auto-switch map on raid start') + '</label>' +
-    '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncAutoFaction"> ' + (isDe ? 'Fraktion (PMC / Scav) bei Raid-Start automatisch umschalten' : 'Auto-switch faction (PMC / Scav) on raid start') + '</label>' +
-    '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncAutoRaidMode"> ' + (isDe ? '🎯 Raid-Modus (inkl. Packliste einklappen) bei Raid-Start aktivieren' : '🎯 Enable Raid-Mode (collapse sidebar &amp; packlist) on raid start') + '</label>' +
-    '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncGps"> ' + (isDe ? '📍 Live-GPS per Screenshot-Taste (Druck) anzeigen' : '📍 Show Live-GPS via PrintScreen key') + '</label>' +
-    '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncGpsCenter"> ' + (isDe ? '🎯 Karte bei neuem GPS-Punkt automatisch auf mich zentrieren' : '🎯 Auto-center map on new GPS position') + '</label>' +
-    '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncDelSs"> ' + (isDe ? '🗑️ Screenshot-Datei nach GPS-Erkennung automatisch löschen' : '🗑️ Auto-delete screenshot file after GPS detection') + '</label>' +
-    '<label class="toggle-item"><input type="checkbox" id="chkAutoBackupEnabled"> ' + (isDe ? '💾 Auto-Backup bei Änderungen im Ordner "Backups/" speichern' : '💾 Save Auto-Backup in "Backups/" folder on changes') + '</label>' +
-    '<label class="toggle-item"><input type="checkbox" id="chkAutoLoadBackupEnabled"> ' + (isDe ? '📂 Beim Start automatisch letztes Backup laden (wenn Speicher leer)' : '📂 Auto-load latest backup on startup (if storage empty)') + '</label>' +
-    '<div id="liveSyncStatusText" style="font-size:0.76rem;color:#94a3b8;background:#0b0e14;padding:5px 8px;border-radius:6px;border:1px solid #1e293b;">' + (isDe ? 'Prüfe Tarkov Logs-Ordner...' : 'Checking Tarkov Logs folder...') + '</div>' +
-    '<div style="display:flex;gap:6px;">' +
-      '<input type="text" id="inpLiveSyncCustomDir" placeholder="' + (isDe ? 'Optional: Eigener Pfad zum Tarkov Logs-Ordner...' : 'Optional: Custom path to Tarkov Logs folder...') + '" style="flex:1;background:#0f172a;border:1px solid #334155;color:#f1f5f9;border-radius:6px;padding:5px 8px;font-size:0.76rem;">' +
-      '<button type="button" id="btnSaveLiveSyncDir" class="btn-small" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;">' + (isDe ? 'Pfad prüfen' : 'Check Path') + '</button>' +
+    // Karte A: Tarkov Live-Sync
+    '<div style="background:#0b0e14;border:1px solid #1e293b;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:7px;">' +
+      '<div style="font-weight:700;color:#38bdf8;font-size:0.86rem;padding-bottom:6px;border-bottom:1px solid #1e293b;">' + (isDe ? '🔄 Tarkov Live-Sync &amp; Raid-Automatik' : '🔄 Tarkov Live-Sync &amp; Raid Automation') + '</div>' +
+      '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncEnabled"> ' + (isDe ? 'Quests &amp; Marker-Spots automatisch abhaken' : 'Auto-activate &amp; check off quests &amp; spots') + '</label>' +
+      '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncAutoMap"> ' + (isDe ? 'Karte bei Raid-Start automatisch wechseln' : 'Auto-switch map on raid start') + '</label>' +
+      '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncAutoFaction"> ' + (isDe ? 'Fraktion (PMC / Scav) automatisch umschalten' : 'Auto-switch faction (PMC / Scav)') + '</label>' +
+      '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncAutoRaidMode"> ' + (isDe ? '🎯 Raid-Modus bei Raid-Start aktivieren' : '🎯 Enable Raid-Mode on raid start') + '</label>' +
+      '<button type="button" id="btnForceLogResync" class="btn-small" style="background:#111827;color:#4ade80;border:1px solid #166534;margin-top:auto;">' + (isDe ? '🔄 Quests aus Tarkov-Logs neu abgleichen' : '🔄 Re-Sync Quests from Tarkov Logs') + '</button>' +
     '</div>' +
-    '<button type="button" id="btnForceLogResync" class="btn-small" style="background:#1e293b;color:#4ade80;border:1px solid #166534;margin-top:2px;">' + (isDe ? '🔄 Quests aus Tarkov-Logs neu abgleichen' : '🔄 Re-Sync Quests from Tarkov Logs') + '</button>';
+
+    // Karte B: Live-GPS & Auto-Backup
+    '<div style="display:flex;flex-direction:column;gap:12px;">' +
+      '<div style="background:#0b0e14;border:1px solid #1e293b;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:7px;">' +
+        '<div style="font-weight:700;color:#38bdf8;font-size:0.86rem;padding-bottom:6px;border-bottom:1px solid #1e293b;">' + (isDe ? '📍 Live-GPS (Screenshot-Position)' : '📍 Live-GPS (Screenshot Position)') + '</div>' +
+        '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncGps"> ' + (isDe ? 'Position per Screenshot-Taste (Druck) zeigen' : 'Show position via PrintScreen key') + '</label>' +
+        '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncGpsCenter"> ' + (isDe ? 'Karte automatisch auf GPS-Punkt zentrieren' : 'Auto-center map on new GPS point') + '</label>' +
+        '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncDelSs"> ' + (isDe ? 'Screenshot-Datei nach Erkennung löschen' : 'Auto-delete screenshot after detection') + '</label>' +
+      '</div>' +
+      '<div style="background:#0b0e14;border:1px solid #1e293b;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:7px;">' +
+        '<div style="font-weight:700;color:#38bdf8;font-size:0.86rem;padding-bottom:6px;border-bottom:1px solid #1e293b;">' + (isDe ? '💾 Auto-Backup' : '💾 Auto-Backup') + '</div>' +
+        '<label class="toggle-item"><input type="checkbox" id="chkAutoBackupEnabled"> ' + (isDe ? 'Änderungen automatisch in "Backups/" sichern' : 'Auto-save changes in "Backups/" folder') + '</label>' +
+        '<label class="toggle-item"><input type="checkbox" id="chkAutoLoadBackupEnabled"> ' + (isDe ? 'Beim Start letztes Backup laden (wenn leer)' : 'Auto-load latest backup on start (if empty)') + '</label>' +
+      '</div>' +
+    '</div>' +
+
+    // Karte C (volle Breite): Tarkov Logs-Ordner
+    '<div style="grid-column:1 / -1;background:#0b0e14;border:1px solid #1e293b;border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:6px;">' +
+      '<div id="liveSyncStatusText" style="font-size:0.78rem;color:#94a3b8;">' + (isDe ? 'Prüfe Tarkov Logs-Ordner...' : 'Checking Tarkov Logs folder...') + '</div>' +
+      '<div style="display:flex;gap:6px;">' +
+        '<input type="text" id="inpLiveSyncCustomDir" placeholder="' + (isDe ? 'Optional: Eigener Pfad zum Tarkov Logs-Ordner...' : 'Optional: Custom path to Tarkov Logs folder...') + '" style="flex:1;background:#0f172a;border:1px solid #334155;color:#f1f5f9;border-radius:6px;padding:6px 10px;font-size:0.78rem;">' +
+        '<button type="button" id="btnSaveLiveSyncDir" class="btn-small" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;padding:0 12px;">' + (isDe ? 'Pfad prüfen' : 'Check Path') + '</button>' +
+      '</div>' +
+    '</div>';
   footer.parentElement.insertBefore(box, footer);
   const chkEn = document.getElementById("chkLiveSyncEnabled"), chkMap = document.getElementById("chkLiveSyncAutoMap");
   const chkFac = document.getElementById("chkLiveSyncAutoFaction"), chkRaid = document.getElementById("chkLiveSyncAutoRaidMode");
@@ -2184,6 +2655,15 @@ function ensureLiveSyncSettingsUI() {
   chkDelSs.onchange = () => { liveSyncState.deleteScreenshots = chkDelSs.checked; localStorage.setItem("tq_sync_del_ss", String(chkDelSs.checked)); };
   chkAutoB.onchange = () => { liveSyncState.autoBackup = chkAutoB.checked; localStorage.setItem("tq_sync_autobackup", String(chkAutoB.checked)); if (chkAutoB.checked) triggerServerAutoBackup(); };
   chkAutoL.onchange = () => { liveSyncState.autoLoadBackup = chkAutoL.checked; localStorage.setItem("tq_sync_autoload_backup", String(chkAutoL.checked)); };
+  const selIcon = document.getElementById("selItemIconSize");
+  if (selIcon) {
+    selIcon.value = state.itemIconSize;
+    selIcon.onchange = () => {
+      state.itemIconSize = selIcon.value;
+      savePrefs();
+      renderMarkers();
+    };
+  }
   document.getElementById("btnSaveLiveSyncDir").onclick = async () => {
     try {
       const r = await fetch("/api/live-sync-config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ logsDir: inpDir.value.trim() }) });

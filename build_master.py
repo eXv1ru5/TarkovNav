@@ -732,6 +732,39 @@ def build_master_json():
                         it_info["count"] = obj.get("count", 1) or 1
                         resolved_req_items.append(it_info)
 
+                raw_handover_ids = []
+                for field in ("item", "items", "questItem"):
+                    val = obj.get(field)
+                    if isinstance(val, str):
+                        raw_handover_ids.append(val)
+                    elif isinstance(val, dict) and val.get("id"):
+                        raw_handover_ids.append(val["id"])
+                    elif isinstance(val, list):
+                        for entry in val:
+                            if isinstance(entry, str):
+                                raw_handover_ids.append(entry)
+                            elif isinstance(entry, dict) and entry.get("id"):
+                                raw_handover_ids.append(entry["id"])
+
+                qi_raw = obj.get("questItem")
+                qi_id = qi_raw.get("id") if isinstance(qi_raw, dict) else (qi_raw if isinstance(qi_raw, str) else "")
+                resolved_handover_items = []
+                for iid in dict.fromkeys(raw_handover_ids):
+                    if iid in items_by_id:
+                        it_info = dict(items_by_id[iid])
+                        it_info["count"] = obj.get("count", 1) or 1
+                        resolved_handover_items.append(it_info)
+                    elif qi_id and iid == qi_id:
+                        cdn_base = "https" + ":" + "//assets.tarkov." + "dev/"
+                        q_name = (qi_raw.get("name") if isinstance(qi_raw, dict) else "") or t_de(f"{iid} name", t_en(f"{iid} name", ""))
+                        resolved_handover_items.append({
+                            "id": iid,
+                            "name_de": q_name or desc_de,
+                            "name_en": q_name or desc_en,
+                            "count": 1,
+                            "iconLink": (qi_raw.get("iconLink") if isinstance(qi_raw, dict) else "") or f"{cdn_base}{iid}-icon.webp"
+                        })
+
                 base_quest_meta = {
                     "taskId": task_id,
                     "taskName_de": task_name_de,
@@ -746,6 +779,7 @@ def build_master_json():
                     "description_en": desc_en,
                     "neededKeys": needed_keys,
                     "requiredItems": resolved_req_items,
+                    "handoverItems": resolved_handover_items,
                     "wikiGuide": wiki_guide,
                     "wikiUrl": wiki_url,
                     "wikiImages": local_images

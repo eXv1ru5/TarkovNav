@@ -4,6 +4,7 @@ import io
 import sys
 import json
 import time
+import hashlib
 import zipfile
 import subprocess
 from urllib.parse import unquote
@@ -217,7 +218,17 @@ def update_wiki_quests_and_images(session, download_new_wiki_pages=True):
                                         cur = hl.get_text(strip=True)
                                 elif cur in secs and el.name in ("p", "ul", "ol", "div"):
                                     if el.name in ("ul", "ol"):
-                                        secs[cur].extend([li.get_text(" ", strip=True) for li in el.find_all("li")])
+                                        for li in el.find_all("li", recursive=False):
+                                            sub_ul = li.find(["ul", "ol"])
+                                            if sub_ul:
+                                                sub_txt = " ".join(s.get_text(" ", strip=True) for s in sub_ul.find_all("li"))
+                                                main_clone = BeautifulSoup(str(li), "html.parser")
+                                                for u in main_clone.find_all(["ul", "ol"]):
+                                                    u.decompose()
+                                                main_txt = main_clone.get_text(" ", strip=True)
+                                                secs[cur].append(f"{main_txt} {sub_txt}".strip())
+                                            else:
+                                                secs[cur].append(li.get_text(" ", strip=True))
                                     else:
                                         tx = el.get_text(" ", strip=True)
                                         if tx:
@@ -505,6 +516,17 @@ def enrich_no_map_and_images(master_data, session=None, mode="pve"):
 
         t_de = json.load(open(t_de_p, encoding="utf-8")).get("data", {}) if os.path.exists(t_de_p) else {}
         t_en = json.load(open(t_en_p, encoding="utf-8")).get("data", {}) if os.path.exists(t_en_p) else {}
+        def _load_item_names(p):
+            if not os.path.exists(p):
+                return {}
+            raw = json.load(open(p, encoding="utf-8")).get("data", {})
+            if isinstance(raw, dict) and isinstance(raw.get("items"), list):
+                return {x["id"]: x.get("name", "") for x in raw["items"] if isinstance(x, dict) and x.get("id")}
+            return raw if isinstance(raw, dict) else {}
+
+        it_de = _load_item_names(os.path.join(DATA_DIR, f"items_de_{mode}.json"))
+        it_en = _load_item_names(os.path.join(DATA_DIR, f"items_en_{mode}.json"))
+        it_icons = _load_item_names(os.path.join(DATA_DIR, f"items_{mode}.json"))
         already_ids = {o.get("taskId") for k, m in master_data.items() if k != "no-map" for o in m.get("questObjectives", [])}
         added_api_q = 0
 
@@ -542,10 +564,35 @@ def enrich_no_map_and_images(master_data, session=None, mode="pve"):
                 oid = ro.get("id") if isinstance(ro, dict) else str(ro or f"{tid}_{idx_o}")
                 desc_en = t_en.get(oid) or (ro.get("description") if isinstance(ro, dict) else name_en) or name_en
                 desc_de = t_de.get(oid) or desc_en
+                req_items = []
+                handover_items = []
+                if isinstance(ro, dict):
+                    obj_type = (ro.get("type") or "").strip()
+                    is_raid_bring = obj_type in ("plantItem", "mark", "useItem", "placeBeacon") or bool(ro.get("markerItem"))
+                    raw_its = list(ro.get("items") or ([ro["item"]] if ro.get("item") else []))
+                    if ro.get("questItem") and not raw_its:
+                        raw_its.append(ro["questItem"])
+                    cnt = ro.get("count") or 1
+                    for it_obj in raw_its:
+                        iid = it_obj.get("id") if isinstance(it_obj, dict) else str(it_obj or "")
+                        if not iid:
+                            continue
+                        in_en = (it_en.get(f"{iid} Name") or it_en.get(f"{iid} name") or it_en.get(iid) or (it_obj.get("name") if isinstance(it_obj, dict) else "") or iid).strip()
+                        in_de = (it_de.get(f"{iid} Name") or it_de.get(f"{iid} name") or it_de.get(iid) or in_en).strip()
+                        cdn_base = "https" + ":" + "//assets.tarkov." + "dev/"
+                        fallback_icon = f"{cdn_base}{iid}-icon.webp" if len(iid) == 24 else ""
+                        icon_url = (it_icons.get(f"{iid} iconLink") or it_icons.get(f"{iid} gridImageLink") or fallback_icon).strip()
+                        entry_it = {"id": iid, "name_en": in_en, "name_de": in_de, "count": cnt, "iconLink": icon_url}
+                        if is_raid_bring:
+                            req_items.append(entry_it)
+                        else:
+                            handover_items.append(entry_it)
                 target_list.append({
                     "taskId": tid, "objectiveId": oid,
                     "taskName_en": name_en, "taskName_de": name_de,
                     "description_en": desc_en, "description_de": desc_de,
+                    "requiredItems": req_items,
+                    "handoverItems": handover_items,
                     "trader": {"id": tr_id, "name_en": tr_en, "name_de": tr_de},
                     "kappaRequired": bool(t.get("kappaRequired")), "minPlayerLevel": t.get("minPlayerLevel") or 1,
                     "wikiGuide": wq.get("Guide", ""),
@@ -575,8 +622,9 @@ def enrich_no_map_and_images(master_data, session=None, mode="pve"):
         target_bucket = story_objs if is_story_ch else objs
         wiki_url = "https" + ":" + f"//{FANDOM_HOST}/wiki/{qname.replace(' ', '_')}"
         for j, obj_txt in enumerate(q.get("Objectives") or [qname]):
+            stable_oid = "wiki_" + hashlib.md5(f"{qname.strip().lower()}::{obj_txt.strip().lower()}".encode("utf-8")).hexdigest()[:12]
             target_bucket.append({
-                "taskId": "wiki_" + qname.lower().replace(" ", "_"), "objectiveId": f"wiki_{i}_{j}",
+                "taskId": "wiki_" + qname.lower().replace(" ", "_"), "objectiveId": stable_oid,
                 "taskName_en": qname, "taskName_de": qname, "description_en": obj_txt, "description_de": obj_txt,
                 "trader": {"id": tr_map.get(given.lower(), given), "name_en": given, "name_de": given},
                 "wikiGuide": q.get("Guide", ""), "wikiLink": wiki_url,
@@ -651,8 +699,8 @@ PROTECTED_TERMS = [
     "Terminal", "Prapor", "Skier", "Ragman", "Jaeger", "Fence", "Ref",
     "Reshala", "Killa", "Tagilla", "Glukhar", "Shturman", "Sanitar",
     "Zryachiy", "Kaban", "Kollontay", "Partisan", "Big Pipe", "Birdeye",
-    "Knight", "Cultists", "Cultist", "Raiders", "Raider", "Rogues", "Rogue",
-    "Scavs", "Scav", "PMC", "USEC", "BEAR", "Kappa", "BTR", "WTP",
+    "Knight", "Cultists", "Cultist", "Scav Raiders", "Scav Raider", "Raiders", "Raider",
+    "Rogues", "Rogue", "Scavs", "Scav", "PMC", "USEC", "BEAR", "Kappa", "BTR", "WTP",
     "MS2000", "LEDX", "GPU", "FIR"
 ]
 
@@ -662,7 +710,7 @@ def _mask_terms(txt):
     for idx, term in enumerate(PROTECTED_TERMS):
         pat = re.compile(rf"\b{re.escape(term)}\b")
         if pat.search(masked):
-            ph = f"XZQ{idx}QZX"
+            ph = f"__TERM{idx}__"
             placeholders[ph] = term
             masked = pat.sub(ph, masked)
     return masked, placeholders
@@ -709,7 +757,12 @@ def _is_untranslated(d_de, d_en):
 def auto_translate_missing_de(master_data):
     print(f"\n{BOLD_RED}=== [F] Auto-Translating Missing German Objectives & Guides ==={RESET}")
     cache = json.load(open(TRANS_CACHE_JSON, encoding="utf-8")) if os.path.exists(TRANS_CACHE_JSON) else {}
-    cache = {k: v for k, v in cache.items() if v and v.strip().lower() != k.strip().lower()}
+    cache = {
+        k: v for k, v in cache.items()
+        if v and v.strip().lower() != k.strip().lower()
+        and len(v.strip()) >= len(k.strip()) * 0.55
+        and "XZQ" not in v and "__TERM" not in v
+    }
 
     todo = []
     for m in master_data.values():
@@ -888,9 +941,8 @@ def main():
 
         master_data = json.load(open(gm_master_path, encoding="utf-8"))
         enrich_no_map_and_images(master_data, session, mode=gm)
-        if choice != "3":
-            fetch_gunsmith_shopping_lists(session, master_data)
-            fetch_structured_wiki_galleries(session, master_data)
+        fetch_gunsmith_shopping_lists(session, master_data)
+        fetch_structured_wiki_galleries(session, master_data)
         for m in master_data.values():
             for o in m.get("questObjectives", []):
                 for sec in o.get("wikiSections", []):

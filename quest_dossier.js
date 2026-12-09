@@ -63,12 +63,46 @@ function openQuestDossierModal(q) {
   const buildParts = [...new Map(q.objectives.flatMap(o => o.buildParts || []).map(p => [p.name, p])).values()];
   const allUids = q.objectives.map(o => o._uid);
 
+  const formatDossierObjText = (o) => {
+    let rawDesc = tField(o, "description");
+    const allReqs = [...(o.requiredItems || []), ...(o.handoverItems || []), ...(o.neededKeys || [])];
+    const names = allReqs.map(it => tField(it, "name")).filter(Boolean);
+    if (allReqs.length && names.length) {
+      const maxCnt = Math.max(...allReqs.map(it => Number(it.count) || 1));
+      const low = rawDesc.toLowerCase();
+      const hasSpecificItem = rawDesc.includes(":") || names.some(n => low.includes(n.toLowerCase()));
+      if (/^(übergeben|abgeben|hand over|turn in|deliver)\b/i.test(rawDesc.trim()) && !hasSpecificItem) {
+        const listTxt = allReqs.length > 1
+          ? ((maxCnt > 1 ? maxCnt + "x " : "") + (isDe ? "(Auswahl: " : "(any of: ") + names.join(", ") + ")")
+          : ((maxCnt > 1 ? maxCnt + "x " : "") + names[0]);
+        rawDesc = rawDesc.replace(/[:.\s]+$/, "") + ": " + listTxt;
+      } else if (maxCnt > 1 && !new RegExp("\\b" + maxCnt + "\\b").test(rawDesc)) {
+        rawDesc = `<strong>${maxCnt}x</strong> ${rawDesc}`;
+      }
+    }
+    const mOpt = rawDesc.match(/^(.+?)\s*(\(optional\)\.?)\s+(.+)$/i);
+    if (mOpt) {
+      return `${mOpt[1]}<div style="margin-top:3px;padding-left:14px;font-size:0.82rem;color:#94a3b8;">↳ <span style="color:#fbbf24;font-weight:600;">(Optional)</span> ${mOpt[3]}</div>`;
+    }
+    return rawDesc;
+  };
+
+  const hasBuildParts = q.objectives.some(o => (o.buildParts || []).length > 0);
   const objRows = q.objectives.map((o, idx) => {
-    const done = state.completedObjectives.has(o._uid);
+    const done = typeof isObjDone === "function" ? isObjDone(state.currentMapKey, o, idx) : state.completedObjectives.has(o._uid);
     const fl = o.floor ? ` <span style="color:#94a3b8;font-size:0.78rem;">[${formatFloorName(o.floor)}]</span>` : "";
-    return `<label style="display:flex;align-items:flex-start;gap:10px;padding:9px 12px;background:#0b0e14;border:1px solid #1e293b;border-radius:8px;cursor:pointer;">
-      <input type="checkbox" data-dossier-uid="${o._uid}" ${done ? "" : "checked"} style="margin-top:3px;accent-color:#38bdf8;width:16px;height:16px;" />
-      <span style="font-size:0.88rem;line-height:1.45;color:${done ? "#64748b;text-decoration:line-through" : "#f1f5f9"};"><strong>#${idx + 1}</strong> ${tField(o, "description")}${fl}</span>
+    const objIcons = hasBuildParts ? [] : [...new Map([...(o.requiredItems || []), ...(o.handoverItems || []), ...(o.neededKeys || [])].filter(it => it && it.iconLink).map(it => [it.id || it.iconLink, it])).values()];
+    const iconsHtml = objIcons.length
+      ? `<div style="display:flex;align-items:center;gap:4px;flex-shrink:0;margin-left:auto;">` + objIcons.slice(0, 6).map(it => {
+          const gridSrc = it.iconLink.replace("-icon.webp", "-grid-image.webp");
+          const st = typeof getItemIconStyle === "function" ? getItemIconStyle(true) : "max-height:140px;max-width:220px;width:auto;height:auto;object-fit:contain;background:#090c11;border:1px solid #334155;border-radius:6px;padding:3px;";
+          return `<img src="${gridSrc}" onerror="this.onerror=null;this.src='${it.iconLink}'" title="${tField(it, "name") || ""}" style="${st}" />`;
+        }).join("") + `</div>`
+      : "";
+    return `<label style="display:flex;align-items:center;gap:10px;padding:9px 12px;background:#0b0e14;border:1px solid #1e293b;border-radius:8px;cursor:pointer;">
+      <input type="checkbox" data-dossier-idx="${idx}" data-dossier-uid="${o._uid}" ${done ? "" : "checked"} style="accent-color:#38bdf8;width:16px;height:16px;" />
+      <span style="flex:1;font-size:0.88rem;line-height:1.45;color:${done ? "#64748b;text-decoration:line-through" : "#f1f5f9"};"><strong>#${idx + 1}</strong> ${formatDossierObjText(o)}${fl}</span>
+      ${iconsHtml}
     </label>`;
   }).join("");
 
@@ -162,7 +196,8 @@ function openQuestDossierModal(q) {
   modal.querySelector("#closeDossierBtn").onclick = () => modal.remove();
   modal.querySelectorAll("input[data-dossier-uid]").forEach(chk => {
     chk.onchange = () => {
-      toggleSingleObjective(q.taskId, chk.dataset.dossierUid, allUids);
+      const targetO = q.objectives[Number(chk.dataset.dossierIdx)];
+      toggleSingleObjective(q.taskId, chk.dataset.dossierUid, allUids, targetO?._allUids, targetO, state.currentMapKey);
       openQuestDossierModal(q);
     };
   });
