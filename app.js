@@ -1739,6 +1739,40 @@ function getExtractMeta(faction) {
   if (f === "scav") return { iconUrl: MAP_ICON_SVGS.extract_scav, color: "#fbbf24" };
   return { iconUrl: MAP_ICON_SVGS.extract_shared, color: "#22d3ee" };
 }
+function getQuestObjectiveIcon(obj) {
+  const txt = ((obj.description_en || "") + " " + (obj.description_de || "")).toLowerCase();
+  const hasPlantItem = (obj.requiredItems || []).length > 0;
+  const makeBadge = (innerSvg) =>
+    '<svg viewBox="0 0 24 24" width="19" height="19"><circle cx="12" cy="12" r="10" fill="#0c2d48" stroke="#38bdf8" stroke-width="2"/>' + innerSvg + '</svg>';
+
+  // 1. Reparieren / Toolset (z. B. Farming Part 1)
+  if (/\b(repair|fix|repariere|instand)\b/.test(txt)) {
+    return makeBadge('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l2.1-2.1a4 4 0 0 1-5.3 5.3l-5.6 5.6a1.5 1.5 0 0 1-2.1-2.1l5.6-5.6a4 4 0 0 1 5.3-5.3l-3 2.2z" fill="none" stroke="#e0f2fe" stroke-width="1.6" stroke-linejoin="round"/>');
+  }
+  // 2. Markieren / Funk-Geräte (MS2000, Wi-Fi Kamera, Signal-Jammer)
+  if (/\b(mark|marker|beacon|jammer|camera|wi-fi|wifi|signal|markiere|störsender|kamera)\b/.test(txt)) {
+    return makeBadge('<path d="M8.5 15.5a5 5 0 0 1 7 0M6 13a8.5 8.5 0 0 1 12 0" fill="none" stroke="#e0f2fe" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="17.5" r="1.6" fill="#38bdf8"/>');
+  }
+  // 3. Ablegen / Stashen (Waffen, Rüstungen, Vorräte, Items deponieren)
+  if (hasPlantItem || /\b(plant|place|stash|hide|leave|drop|platziere|verstecke|deponiere|lege)\b/.test(txt)) {
+    return makeBadge('<path d="M12 6v7m0 0-3-3m3 3 3-3M7 15.5v1.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1.5" fill="none" stroke="#e0f2fe" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>');
+  }
+  // 4. Töten / Eliminieren (Fadenkreuz)
+  if (/\b(eliminate|kill|neutralize|shoot|töte|eliminiere|erschiesse|erschieße)\b/.test(txt)) {
+    return makeBadge('<circle cx="12" cy="12" r="4.8" fill="none" stroke="#e0f2fe" stroke-width="1.7"/><path d="M12 4.5v2.8M12 16.7v2.8M4.5 12h2.8M16.7 12h2.8" stroke="#e0f2fe" stroke-width="1.7" stroke-linecap="round"/>');
+  }
+  // 5. Gegenstand einsammeln / holen (Paket-Box)
+  if (/\b(obtain|pick up|retrieve|collect|besorge|sammle|hole|beschaffe)\b/.test(txt)) {
+    return makeBadge('<rect x="7.5" y="8" width="9" height="8" rx="1.5" fill="none" stroke="#e0f2fe" stroke-width="1.7"/><path d="M7.5 11.2h9M12 8v8" stroke="#e0f2fe" stroke-width="1.4"/>');
+  }
+  // 6. Extrahieren / Überleben & Verlassen (Ausgangs-Pfeil)
+  if (/\b(extract|verlasse|entkomme)\b/.test(txt)) {
+    return makeBadge('<path d="M10 7H7.5v10H10M13 9l3 3-3 3M9.5 12H16" fill="none" stroke="#e0f2fe" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>');
+  }
+  // 7. Standard: Ort besuchen / Auskundschaften (Lupe)
+  return makeBadge('<circle cx="11" cy="11" r="4.2" fill="none" stroke="#e0f2fe" stroke-width="1.8"/><path d="M14.2 14.2 17.5 17.5" stroke="#e0f2fe" stroke-width="2" stroke-linecap="round"/>');
+}
+
 function renderMarkers() {
   const mapObj = state.maps[state.currentMapKey];
   if (!mapObj) return;
@@ -2193,7 +2227,7 @@ function renderMarkers() {
       const h3Pin = els.detailContent.querySelector("h3");
       if (h3Pin) h3Pin.insertAdjacentElement("afterend", topActions);
       else els.detailContent.insertBefore(topActions, els.detailContent.firstChild);
-    }, spotImgs, null, [], "Quest: " + qTaskName, qBodyTxt, !onCurFloor);
+    }, spotImgs, getQuestObjectiveIcon(obj), [], "Quest: " + qTaskName, qBodyTxt, !onCurFloor);
   });
   const gps = liveSyncState.currentGps;
   if (liveSyncState.gpsEnabled && gps && gps.mapKey === state.currentMapKey) {
