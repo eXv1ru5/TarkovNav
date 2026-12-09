@@ -222,11 +222,18 @@ function getStableObjKey(mapKey, obj) {
   return "stable::" + mk + "::" + obj.taskId + "::" + oid + "::" + fl;
 }
 
+function getGlobalTextObjKey(obj) {
+  if (!obj || !obj.taskId || String(obj.taskId).startsWith("wiki_")) return "";
+  const txt = (obj.description_en || obj.description_de || "").trim().toLowerCase().replace(/\s+/g, " ");
+  return txt ? ("gtxt::" + obj.taskId + "::" + txt) : "";
+}
+
 function getTextObjKey(mapKey, obj, idx = null) {
   const mk = obj._origMapKey || mapKey;
   const txt = (obj.description_en || obj.description_de || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (!txt) return "";
-  const stepSuffix = (idx !== null && (mk === "story-chapters" || mk === "no-map" || String(obj.taskId || "").startsWith("wiki_"))) ? ("::step_" + idx) : "";
+  const isWikiStep = String(obj.taskId || "").startsWith("wiki_") || mk === "story-chapters";
+  const stepSuffix = (idx !== null && isWikiStep) ? ("::step_" + idx) : "";
   return "txt::" + mk + "::" + obj.taskId + "::" + txt + stepSuffix;
 }
 
@@ -234,10 +241,12 @@ function isObjDone(mapKey, obj, idx) {
   const uid = obj._uid || getObjUid(mapKey, obj, idx);
   const stepIdx = obj._origIdx !== undefined ? obj._origIdx : idx;
   const tKey = getTextObjKey(mapKey, obj, stepIdx);
-  const isWikiOrBoard = (mapKey === "story-chapters" || mapKey === "no-map" || String(obj.taskId || "").startsWith("wiki_"));
+  const gKey = getGlobalTextObjKey(obj);
+  const isWikiStep = String(obj.taskId || "").startsWith("wiki_") || mapKey === "story-chapters";
   return state.completedObjectives.has(uid)
-    || (!isWikiOrBoard && state.completedObjectives.has(getStableObjKey(mapKey, obj)))
-    || (tKey && state.completedObjectives.has(tKey));
+    || (!isWikiStep && state.completedObjectives.has(getStableObjKey(mapKey, obj)))
+    || (tKey && state.completedObjectives.has(tKey))
+    || (gKey && state.completedObjectives.has(gKey));
 }
 
 function areAllTaskObjsDone(taskId) {
@@ -660,7 +669,9 @@ async function init() {
       if (isObjDone(mKey, o, idx)) {
         state.completedObjectives.add(getStableObjKey(mKey, o));
         const tk = getTextObjKey(mKey, o);
+        const gk = getGlobalTextObjKey(o);
         if (tk) state.completedObjectives.add(tk);
+        if (gk) state.completedObjectives.add(gk);
       }
     });
   }
@@ -943,17 +954,20 @@ function toggleSingleObjective(taskId, uid, allUids, extraUids = null, objRef = 
   const stepIdx = objRef && objRef._origIdx !== undefined ? objRef._origIdx : null;
   const sKey = objRef ? getStableObjKey(activeMk, objRef) : null;
   const tKey = objRef ? getTextObjKey(activeMk, objRef, stepIdx) : null;
+  const gKey = objRef ? getGlobalTextObjKey(objRef) : null;
 
-  if (state.completedObjectives.has(uid) || (sKey && state.completedObjectives.has(sKey)) || (tKey && state.completedObjectives.has(tKey))) {
+  if (state.completedObjectives.has(uid) || (sKey && state.completedObjectives.has(sKey)) || (tKey && state.completedObjectives.has(tKey)) || (gKey && state.completedObjectives.has(gKey))) {
     for (const id of targetUids) state.completedObjectives.delete(id);
     if (sKey) state.completedObjectives.delete(sKey);
     if (tKey) state.completedObjectives.delete(tKey);
+    if (gKey) state.completedObjectives.delete(gKey);
     state.completedQuests.delete(taskId);
     state.selectedQuests.add(taskId);
   } else {
     for (const id of targetUids) state.completedObjectives.add(id);
     if (sKey) state.completedObjectives.add(sKey);
     if (tKey) state.completedObjectives.add(tKey);
+    if (gKey) state.completedObjectives.add(gKey);
     if (areAllTaskObjsDone(taskId)) {
       state.completedQuests.add(taskId);
       state.selectedQuests.delete(taskId);
@@ -1125,8 +1139,10 @@ function renderQuestList() {
             state.completedObjectives.delete(getStableObjKey(mKey, o));
             const tk0 = getTextObjKey(mKey, o);
             const tkI = getTextObjKey(mKey, o, i);
+            const gk = getGlobalTextObjKey(o);
             if (tk0) state.completedObjectives.delete(tk0);
             if (tkI) state.completedObjectives.delete(tkI);
+            if (gk) state.completedObjectives.delete(gk);
           }
         });
       }

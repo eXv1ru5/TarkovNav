@@ -116,6 +116,6 @@ if errorlevel 2 (
 
 :START_SERVER
 echo [4/4] Starting TarkovNav server on http://localhost:8000 ...
-start "" /b %PY_CMD% -c "import urllib.request,time,webbrowser; exec('for _ in range(120):\n try:\n  urllib.request.urlopen(\"http://127.0.0\",timeout=0.3).read();break\n except:time.sleep(0.25)\nwebbrowser.open(\"http://127.0.0.1:8000\")')"
+start "" /b %PY_CMD% -c "import socket,time,webbrowser; exec('for _ in range(40):\n try:\n  s=socket.create_connection((\"127.0.0.1\",8000),0.05);s.close();break\n except:time.sleep(0.05)\nwebbrowser.open(\"http://127.0.0.1:8000\")')"
 %PY_CMD% tarkov_server.py
 pause

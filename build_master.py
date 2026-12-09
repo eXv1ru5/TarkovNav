@@ -784,6 +784,12 @@ def build_master_json():
                     "wikiUrl": wiki_url,
                     "wikiImages": local_images
                 }
+                FLOOR_OVERRIDES = {
+                    ("streets-of-tarkov", "watching you"): "1st_Floor",
+                    ("factory", "claustrophobia"): "Underground",
+                    ("reserve", "no place for renegades"): "Bunkers",
+                    ("reserve", "safe corridor"): "Bunkers",
+                }
                 added_for_this_map = False
                 for zone in obj.get("zones", []):
                     z_map = zone.get("map")
@@ -804,11 +810,14 @@ def build_master_json():
                         if conv:
                             poly_px = [convert_point_obj(p, map_cfg, vb_info) for p in outline]
                             z_floor = "Third_Floor" if (map_cfg.get("key") == "factory" and pos and 5.2 <= pos.get("y", 0) < 6.2) else conv["floor"]
-                            if len(outline) >= 3 and norm_name not in ("the-lab", "the-labyrinth", "icebreaker"):
+                            if len(outline) >= 3 and norm_name not in ("the-lab", "the-labyrinth", "icebreaker") and z_floor not in ("Underground", "Bunkers", "Basement"):
                                 span_x = max(p["x"] for p in outline) - min(p["x"] for p in outline)
                                 span_z = max(p["z"] for p in outline) - min(p["z"] for p in outline)
                                 if max(span_x, span_z) >= 25.0:
                                     z_floor = map_cfg.get("svgLayer") or "Ground_Level"
+                            ov_floor = FLOOR_OVERRIDES.get((norm_name, task_name_en.strip().lower()))
+                            if ov_floor:
+                                z_floor = ov_floor
                             entry = dict(base_quest_meta)
                             entry.update({
                                 "zoneId": zone.get("id"),
@@ -838,7 +847,7 @@ def build_master_json():
                                     "py": conv["py"],
                                     "sat_px": conv["sat_px"],
                                     "sat_py": conv["sat_py"],
-                                    "floor": conv["floor"],
+                                    "floor": FLOOR_OVERRIDES.get((norm_name, task_name_en.strip().lower()), conv["floor"]),
                                     "polygon": []
                                 })
                                 clean_quests.append(entry)
@@ -870,27 +879,6 @@ def build_master_json():
                             "polygon": []
                         })
                         clean_quests.append(entry)
-
-                for loc in obj.get("possibleLocations", []):
-                    l_map = loc.get("map")
-                    is_match = (
-                        (isinstance(l_map, str) and l_map == map_id) or
-                        (isinstance(l_map, dict) and (l_map.get("normalizedName") == norm_name or l_map.get("id") == map_id))
-                    )
-                    if is_match:
-                        for p in loc.get("positions", []):
-                            conv = convert_point_obj(p, map_cfg, vb_info)
-                            if conv:
-                                entry = dict(base_quest_meta)
-                                entry.update({
-                                    "px": conv["px"],
-                                    "py": conv["py"],
-                                    "sat_px": conv["sat_px"],
-                                    "sat_py": conv["sat_py"],
-                                    "floor": conv["floor"],
-                                    "polygon": []
-                                })
-                                clean_quests.append(entry)
 
         is_labs = (norm_name == "the-lab" or map_cfg.get("key") in ("labs", "the-lab"))
         master_data[norm_name] = {
