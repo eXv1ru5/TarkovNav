@@ -70,19 +70,28 @@ def detect_eft_screenshots_dir():
     if custom and os.path.isdir(custom):
         return custom
     cands = []
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders") as k:
-            docs, _ = winreg.QueryValueEx(k, "Personal")
-            if docs:
-                cands.append(os.path.join(docs, "Escape from Tarkov", "Screenshots"))
-    except Exception:
-        pass
+    for reg_sub in (
+        r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+        r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders",
+    ):
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, reg_sub) as k:
+                docs, _ = winreg.QueryValueEx(k, "Personal")
+                if docs:
+                    docs = os.path.expandvars(docs)
+                    cands.append(os.path.join(docs, "Escape from Tarkov", "Screenshots"))
+        except Exception:
+            pass
     up = os.path.expanduser("~")
     cands.extend([
         os.path.join(up, "Documents", "Escape from Tarkov", "Screenshots"),
+        os.path.join(up, "Dokumente", "Escape from Tarkov", "Screenshots"),
         os.path.join(up, "OneDrive", "Documents", "Escape from Tarkov", "Screenshots"),
         os.path.join(up, "OneDrive", "Dokumente", "Escape from Tarkov", "Screenshots"),
     ])
+    for drive in string.ascii_uppercase:
+        cands.append(f"{drive}:\\Documents\\Escape from Tarkov\\Screenshots")
+        cands.append(f"{drive}:\\Dokumente\\Escape from Tarkov\\Screenshots")
     for c in cands:
         if os.path.isdir(c):
             return c
@@ -199,8 +208,8 @@ def init_gps_calibration():
         write_live_log(f"GPS calibration warning: {e}")
 
 SCREENSHOT_GPS_RE = re.compile(
-    r'_(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)_'
-    r'(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)_'
+    r'_(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)_'
+    r'(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)_'
 )
 
 def scan_latest_screenshot(map_key, delete_after=False):
@@ -360,8 +369,10 @@ def get_session_profile_info(sdir):
     return "", ""
 
 def scan_eft_logs(logs_dir, is_custom=False, write_debug=False, active_map_hint="", delete_screenshots=False):
+    ss_dir = detect_eft_screenshots_dir()
     result = {
         "found": False, "logsDir": logs_dir, "isCustom": is_custom,
+        "screenshotsDir": ss_dir, "screenshotsFound": bool(ss_dir),
         "started": [], "completed": [], "completedZones": [],
         "lastMap": None, "lastFaction": None, "raidSeq": 0, "gameMode": "",
         "inRaid": False, "raidStartTs": "", "weather": {},
@@ -489,11 +500,15 @@ class TarkovQuestieHandler(SimpleHTTPRequestHandler):
             data = json.loads(raw) if raw else {}
             if self.path.startswith("/api/live-sync-config"):
                 cfg = load_sync_config()
-                cfg["logsDir"] = (data.get("logsDir") or "").strip()
+                if "logsDir" in data:
+                    cfg["logsDir"] = (data.get("logsDir") or "").strip()
+                if "screenshotsDir" in data:
+                    cfg["screenshotsDir"] = (data.get("screenshotsDir") or "").strip()
                 save_sync_config(cfg)
                 logs_dir, is_custom = detect_eft_logs_dir()
+                ss_dir = detect_eft_screenshots_dir()
                 scan_eft_logs(logs_dir, is_custom, write_debug=True)
-                self._send_json({"ok": True, "found": bool(logs_dir), "logsDir": logs_dir, "isCustom": is_custom}); return
+                self._send_json({"ok": True, "found": bool(logs_dir), "logsDir": logs_dir, "isCustom": is_custom, "screenshotsDir": ss_dir}); return
             if self.path.startswith("/api/backup/save"):
                 saved_path = save_server_backup(data.get("payload") or data, is_auto=bool(data.get("auto") or data.get("isAuto")))
                 self._send_json({"ok": True, "path": saved_path, "fileName": os.path.basename(saved_path)}); return

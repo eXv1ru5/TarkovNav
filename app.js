@@ -2754,12 +2754,17 @@ function ensureLiveSyncSettingsUI() {
       '</div>' +
     '</div>' +
 
-    // Karte C (volle Breite): Tarkov Logs-Ordner
+    // Karte C (volle Breite): Tarkov Logs- & Screenshots-Ordner
     '<div style="grid-column:1 / -1;background:#0b0e14;border:1px solid #1e293b;border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:6px;">' +
       '<div id="liveSyncStatusText" style="font-size:0.78rem;color:#94a3b8;">' + (isDe ? 'Prüfe Tarkov Logs-Ordner...' : 'Checking Tarkov Logs folder...') + '</div>' +
       '<div style="display:flex;gap:6px;">' +
         '<input type="text" id="inpLiveSyncCustomDir" placeholder="' + (isDe ? 'Optional: Eigener Pfad zum Tarkov Logs-Ordner...' : 'Optional: Custom path to Tarkov Logs folder...') + '" style="flex:1;background:#0f172a;border:1px solid #334155;color:#f1f5f9;border-radius:6px;padding:6px 10px;font-size:0.78rem;">' +
         '<button type="button" id="btnSaveLiveSyncDir" class="btn-small" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;padding:0 12px;">' + (isDe ? 'Pfad prüfen' : 'Check Path') + '</button>' +
+      '</div>' +
+      '<div id="liveScreenshotsStatusText" style="font-size:0.78rem;color:#94a3b8;margin-top:4px;">' + (isDe ? 'Prüfe Tarkov Screenshots-Ordner...' : 'Checking Tarkov Screenshots folder...') + '</div>' +
+      '<div style="display:flex;gap:6px;">' +
+        '<input type="text" id="inpLiveSyncScreenshotsDir" placeholder="' + (isDe ? 'Optional: Eigener Pfad zum Tarkov Screenshots-Ordner...' : 'Optional: Custom path to Tarkov Screenshots folder...') + '" style="flex:1;background:#0f172a;border:1px solid #334155;color:#f1f5f9;border-radius:6px;padding:6px 10px;font-size:0.78rem;">' +
+        '<button type="button" id="btnSaveScreenshotsDir" class="btn-small" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;padding:0 12px;">' + (isDe ? 'Pfad prüfen' : 'Check Path') + '</button>' +
       '</div>' +
     '</div>';
   footer.parentElement.insertBefore(box, footer);
@@ -2796,10 +2801,20 @@ function ensureLiveSyncSettingsUI() {
     };
   }
   document.getElementById("btnSaveLiveSyncDir").onclick = async () => {
+    const ssInp = document.getElementById("inpLiveSyncScreenshotsDir");
     try {
-      const r = await fetch("/api/live-sync-config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ logsDir: inpDir.value.trim() }) });
+      const r = await fetch("/api/live-sync-config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ logsDir: inpDir.value.trim(), screenshotsDir: ssInp ? ssInp.value.trim() : "" }) });
       const res = await r.json();
-      updateLiveSyncStatusLabel(res.found, res.logsDir);
+      updateLiveSyncStatusLabel(res.found, res.logsDir, res.screenshotsDir);
+      if (res.found) pollTarkovLiveSync(true);
+    } catch (e) {}
+  };
+  document.getElementById("btnSaveScreenshotsDir").onclick = async () => {
+    const ssInp = document.getElementById("inpLiveSyncScreenshotsDir");
+    try {
+      const r = await fetch("/api/live-sync-config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ logsDir: inpDir.value.trim(), screenshotsDir: ssInp ? ssInp.value.trim() : "" }) });
+      const res = await r.json();
+      updateLiveSyncStatusLabel(res.found, res.logsDir, res.screenshotsDir);
       if (res.found) pollTarkovLiveSync(true);
     } catch (e) {}
   };
@@ -2878,14 +2893,22 @@ function ensureLiveSyncSettingsUI() {
   };
 }
 
-function updateLiveSyncStatusLabel(found, dirPath) {
+function updateLiveSyncStatusLabel(found, dirPath, ssPath = liveSyncState.screenshotsDir) {
   const el = document.getElementById("liveSyncStatusText");
-  if (!el) return;
   const isDe = state.lang === "de";
-  el.style.color = (found && dirPath) ? "#4ade80" : "#fbbf24";
-  el.textContent = (found && dirPath)
-    ? ((isDe ? "✅ Logs-Ordner erkannt: " : "✅ Logs folder detected: ") + dirPath)
-    : (isDe ? "⚠️ Tarkov Logs-Ordner nicht automatisch gefunden." : "⚠️ Tarkov Logs folder not found automatically.");
+  if (el) {
+    el.style.color = (found && dirPath) ? "#4ade80" : "#fbbf24";
+    el.textContent = (found && dirPath)
+      ? ((isDe ? "✅ Logs-Ordner erkannt: " : "✅ Logs folder detected: ") + dirPath)
+      : (isDe ? "⚠️ Tarkov Logs-Ordner nicht automatisch gefunden." : "⚠️ Tarkov Logs folder not found automatically.");
+  }
+  const ssEl = document.getElementById("liveScreenshotsStatusText");
+  if (ssEl) {
+    ssEl.style.color = ssPath ? "#4ade80" : "#fbbf24";
+    ssEl.textContent = ssPath
+      ? ((isDe ? "✅ Screenshots-Ordner erkannt: " : "✅ Screenshots folder detected: ") + ssPath)
+      : (isDe ? "⚠️ Tarkov Screenshots-Ordner nicht gefunden (Live-GPS braucht diesen Ordner)." : "⚠️ Tarkov Screenshots folder not found (Live-GPS requires this folder).");
+  }
 }
 
 function centerOnGpsPoint(gps, forceZoom = false) {
@@ -2963,12 +2986,12 @@ async function pollTarkovLiveSync(forceApply = false) {
     const data = await resp.json();
     const nowInRaid = Boolean(data.inRaid);
     Object.assign(liveSyncState, {
-      found: Boolean(data.found), logsDir: data.logsDir || "", inRaid: nowInRaid,
+      found: Boolean(data.found), logsDir: data.logsDir || "", screenshotsDir: data.screenshotsDir || "", inRaid: nowInRaid,
       raidStartTs: data.raidStartTs || "", lastMap: data.lastMap || "", lastFaction: data.lastFaction || "",
       weather: data.weather || {}, playerName: data.playerName || liveSyncState.playerName,
       playerLevel: data.playerLevel || liveSyncState.playerLevel
     });
-    updateLiveSyncStatusLabel(liveSyncState.found, liveSyncState.logsDir);
+    updateLiveSyncStatusLabel(liveSyncState.found, liveSyncState.logsDir, liveSyncState.screenshotsDir);
     updateRaidStatusPill();
     if (!data.found) return;
 
