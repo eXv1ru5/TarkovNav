@@ -880,6 +880,37 @@ def build_master_json():
                         })
                         clean_quests.append(entry)
 
+        clean_labels = []
+        for lbl in map_cfg.get("labels") or []:
+            txt = (lbl.get("text") or "").strip()
+            pos_raw = lbl.get("position")
+            if not txt or not pos_raw:
+                continue
+            if isinstance(pos_raw, dict):
+                pos_dict = pos_raw
+            elif isinstance(pos_raw, (list, tuple)) and len(pos_raw) >= 2:
+                pos_dict = {"x": pos_raw[0], "y": pos_raw[1] if len(pos_raw) >= 3 else 0, "z": pos_raw[-1]}
+            else:
+                continue
+            conv = convert_point_obj(pos_dict, map_cfg, vb_info)
+            if not conv:
+                continue
+            lbl_floor = ""
+            top_y = lbl.get("top")
+            bot_y = lbl.get("bottom")
+            if top_y is not None and bot_y is not None:
+                lbl_floor = determine_floor(float(pos_dict["x"]), (float(top_y) + float(bot_y)) / 2.0, float(pos_dict["z"]), map_cfg)
+            clean_labels.append({
+                "text": txt,
+                "px": conv["px"],
+                "py": conv["py"],
+                "sat_px": conv["sat_px"],
+                "sat_py": conv["sat_py"],
+                "size": lbl.get("size") or 100,
+                "rotation": lbl.get("rotation") or 0,
+                "floor": lbl_floor
+            })
+
         is_labs = (norm_name == "the-lab" or map_cfg.get("key") in ("labs", "the-lab"))
         master_data[norm_name] = {
             "id": map_id,
@@ -890,6 +921,7 @@ def build_master_json():
             "viewBox": viewbox,
             "defaultFloor": "First_Level" if is_labs else ("Infirmary" if norm_name == "icebreaker" else (map_cfg.get("svgLayer") or "Ground_Level")),
             "floors": ["Technical_Level", "First_Level", "Second_Level"] if is_labs else [(l.get("svgLayer") or l.get("name", "")).replace(" ", "_") for l in map_cfg.get("layers", []) if (l.get("svgLayer") or l.get("name"))],
+            "labels": clean_labels,
             "bosses": clean_bosses,
             "extracts": clean_extracts,
             "transits": clean_transits,

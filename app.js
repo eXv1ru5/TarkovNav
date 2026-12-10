@@ -19,6 +19,7 @@ const I18N = {
     fltExtracts: "Extracts",
     fltTransits: "⇄ Transits",
     fltBpDocs: "📄 BP Docs",
+    fltMapLabels: "🏷️ Location Names",
     fltQuestLabels: "Quest Names",
     fltQuestKeys: "Quest Keys",
     fltAllLocks: "All Locks",
@@ -70,6 +71,7 @@ const I18N = {
     fltExtracts: "Extracts",
     fltTransits: "⇄ Transits",
     fltBpDocs: "📄 BP Docs",
+    fltMapLabels: "🏷️ Ortsnamen",
     fltQuestLabels: "Quest-Namen",
     fltQuestKeys: "Quest-Schlüssel",
     fltAllLocks: "Alle Schlösser",
@@ -197,6 +199,7 @@ const els = {
   detailCard: document.getElementById("detailCard"), detailContent: document.getElementById("detailContent"),
   closeDetailBtn: document.getElementById("closeDetailBtn"), showExtracts: document.getElementById("showExtracts"),
   showTransits: document.getElementById("showTransits"), showBpDocs: document.getElementById("showBpDocs"),
+  showMapLabels: document.getElementById("showMapLabels"),
   showQuestLabels: document.getElementById("showQuestLabels"), showQuestKeys: document.getElementById("showQuestKeys"),
   showAllLocks: document.getElementById("showAllLocks"), showSpawns: document.getElementById("showSpawns"),
   showBosses: document.getElementById("showBosses"), exportProgressBtn: document.getElementById("exportProgressBtn"),
@@ -207,7 +210,7 @@ const els = {
   settingsAllMapsBtn: document.getElementById("settingsAllMapsBtn"), settingsResetMapsBtn: document.getElementById("settingsResetMapsBtn")
 };
 
-const FILTER_KEYS = ["showExtracts", "showTransits", "showBpDocs", "showQuestLabels", "showQuestKeys", "showAllLocks", "showSpawns", "showBosses", "onlySelectedQuests", "showCompletedQuests"];
+const FILTER_KEYS = ["showExtracts", "showTransits", "showBpDocs", "showMapLabels", "showQuestLabels", "showQuestKeys", "showAllLocks", "showSpawns", "showBosses", "onlySelectedQuests", "showCompletedQuests"];
 
 function getObjUid(mapKey, obj, idx) {
   const mk = obj._origMapKey || mapKey;
@@ -251,11 +254,13 @@ function isObjDone(mapKey, obj, idx) {
   const uid = obj._uid || getObjUid(mapKey, obj, idx);
   const stepIdx = obj._origIdx !== undefined ? obj._origIdx : idx;
   const tKey = getTextObjKey(mapKey, obj, stepIdx);
+  const tKeyPlain = getTextObjKey(mapKey, obj, null);
   const gKey = getGlobalTextObjKey(obj);
   const isWikiStep = String(obj.taskId || "").startsWith("wiki_") || mapKey === "story-chapters";
   return state.completedObjectives.has(uid)
     || (!isWikiStep && state.completedObjectives.has(getStableObjKey(mapKey, obj)))
     || (tKey && state.completedObjectives.has(tKey))
+    || (tKeyPlain && state.completedObjectives.has(tKeyPlain))
     || (gKey && state.completedObjectives.has(gKey));
 }
 
@@ -643,7 +648,7 @@ function getTraderName(tr) {
 
 function isSatActive(mapObj) {
   if (!mapObj) return false;
-  if (state.currentMapKey in {"the-lab":1,"the-labyrinth":1}) return Boolean(mapObj.satSvgFile);
+  if (state.currentMapKey in {"the-lab":1,"the-labyrinth":1,"icebreaker":1}) return Boolean(mapObj.satSvgFile);
   return Boolean(state.mapStyle === "satellite" && mapObj.satSvgFile);
 }
 
@@ -652,7 +657,7 @@ function updateStyleButtonLabel() {
   if (!btn) return;
   const isDe = state.lang === "de";
   const mapObj = state.maps[state.currentMapKey];
-  if (state.currentMapKey in {"the-lab":1,"the-labyrinth":1}) { btn.textContent = isDe ? "🛰️ Nur Satellit" : "🛰️ Satellite Only"; btn.disabled = true; return; }
+  if (state.currentMapKey in {"the-lab":1,"the-labyrinth":1,"icebreaker":1}) { btn.textContent = isDe ? "🛰️ Nur Satellit" : "🛰️ Satellite Only"; btn.disabled = true; return; }
   if ((!mapObj || !mapObj.satSvgFile)) { btn.textContent = isDe ? "🗺️ Nur Abstrakt" : "🗺️ Abstract Only"; btn.disabled = true; return; }
   btn.disabled = false;
   const zTag = (state.mapStyle === "satellite" && state.satZoom !== "auto") ? " (Z" + state.satZoom + ")" : "";
@@ -732,13 +737,59 @@ async function fetchSatSvgWithZoomFallback(mapObj) {
   return { text: "", viewBox: mapObj.satViewBox || "0 0 1000 1000" };
 }
 
+function mapPointBetweenStyles(mapObj, svgX, svgY, toSat) {
+  const pairs = [];
+  for (const col of ["extracts", "spawns", "locks", "questObjectives"]) {
+    for (const it of mapObj?.[col] || []) {
+      if (it?.px != null && it?.py != null && it?.sat_px != null && it?.sat_py != null) {
+        const ax = Number(it.px), ay = Number(it.py), sx = Number(it.sat_px), sy = Number(it.sat_py);
+        if (!isNaN(ax) && !isNaN(ay) && !isNaN(sx) && !isNaN(sy)) {
+          pairs.push(toSat ? [ax, ay, sx, sy] : [sx, sy, ax, ay]);
+        }
+      }
+    }
+  }
+  if (pairs.length < 3) return null;
+  let s_xx = 0, s_xy = 0, s_x = 0, s_yy = 0, s_y = 0, n = pairs.length;
+  let r_xx = 0, r_yx = 0, r_x = 0, r_xy = 0, r_yy = 0, r_y = 0;
+  for (const [x1, y1, x2, y2] of pairs) {
+    s_xx += x1 * x1; s_xy += x1 * y1; s_x += x1; s_yy += y1 * y1; s_y += y1;
+    r_xx += x1 * x2; r_yx += y1 * x2; r_x += x2; r_xy += x1 * y2; r_yy += y1 * y2; r_y += y2;
+  }
+  const solve3 = (rhs) => {
+    const A = [[s_xx, s_xy, s_x, rhs[0]], [s_xy, s_yy, s_y, rhs[1]], [s_x, s_y, n, rhs[2]]];
+    for (let c = 0; c < 3; c++) {
+      let piv = c;
+      for (let r = c + 1; r < 3; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+      [A[c], A[piv]] = [A[piv], A[c]];
+      if (Math.abs(A[c][c]) < 1e-9) return null;
+      for (let r = c + 1; r < 3; r++) {
+        const f = A[r][c] / A[c][c];
+        for (let k = c; k < 4; k++) A[r][k] -= f * A[c][k];
+      }
+    }
+    const res = new Array();
+    for (let i = 2; i >= 0; i--) res[i] = (A[i][3] - res.slice(i + 1).reduce((s, v, j) => s + A[i][i + 1 + j] * v, 0)) / A[i][i];
+    return res;
+  };
+  const cx = solve3([r_xx, r_yx, r_x]), cy = solve3([r_xy, r_yy, r_y]);
+  if (!cx || !cy) return null;
+  const scaleFactor = Math.hypot(cx[0], cy[0]) || 1;
+  return { x: cx[0] * svgX + cx[1] * svgY + cx[2], y: cy[0] * svgX + cy[1] * svgY + cy[2], scaleFactor };
+}
+
 async function loadMap(mapKey, skipReset = false) {
   const sameMap = (state.currentMapKey === mapKey && skipReset);
+  const wasSat = Boolean(state._activeMapIsSat);
   const stageW = els.mapStage.clientWidth || (window.innerWidth - 390);
   const stageH = els.mapStage.clientHeight || window.innerHeight;
+  const prevVb = (state.activeViewBox || "0 0 1000 1000").trim().split(/[\s,]+/).map(Number);
+  const prevVbX = prevVb.at(0) || 0, prevVbY = prevVb.at(1) || 0, prevVbW = prevVb.at(2) || 1000, prevVbH = prevVb.at(3) || 1000;
   const oldRelX = state.mapWidth && state.zoom ? ((stageW * 0.5 - state.panX) / (state.mapWidth * state.zoom)) : 0.5;
   const oldRelY = state.mapHeight && state.zoom ? ((stageH * 0.5 - state.panY) / (state.mapHeight * state.zoom)) : 0.5;
-  const oldRelZoom = state.mapWidth ? (state.zoom * state.mapWidth) : 1000;
+  const oldCenterSvgX = prevVbX + oldRelX * prevVbW;
+  const oldCenterSvgY = prevVbY + oldRelY * prevVbH;
+  const oldPxPerSvg = prevVbW ? ((state.zoom * state.mapWidth) / prevVbW) : 1;
 
   state.currentMapKey = mapKey; els.mapSelect.value = mapKey; savePrefs();
   const mapObj = state.maps[mapKey];
@@ -749,6 +800,7 @@ async function loadMap(mapKey, skipReset = false) {
   if (!sameMap) state.currentFloor = mapObj.defaultFloor || "Ground_Level";
 
   const useSat = isSatActive(mapObj);
+  state._activeMapIsSat = useSat;
   let svgText = "", rawVb = (useSat ? mapObj.satViewBox : mapObj.viewBox) || "0 0 1000 1000";
 
   try {
@@ -792,9 +844,20 @@ async function loadMap(mapKey, skipReset = false) {
 
   applyFloorToSvg(mapObj);
   if (sameMap) {
-    state.zoom = oldRelZoom / state.mapWidth;
-    state.panX = stageW * 0.5 - oldRelX * state.mapWidth * state.zoom;
-    state.panY = stageH * 0.5 - oldRelY * state.mapHeight * state.zoom;
+    const mapped = (wasSat !== useSat) ? mapPointBetweenStyles(mapObj, oldCenterSvgX, oldCenterSvgY, useSat) : null;
+    const newVbX = vb.at(0) || 0, newVbY = vb.at(1) || 0, newVbW = vb.at(2) || 1000, newVbH = vb.at(3) || 1000;
+    if (mapped && mapped.scaleFactor > 0.001) {
+      const targetRelX = (mapped.x - newVbX) / newVbW;
+      const targetRelY = (mapped.y - newVbY) / newVbH;
+      const newPxPerSvg = oldPxPerSvg / mapped.scaleFactor;
+      state.zoom = (newPxPerSvg * newVbW) / state.mapWidth;
+      state.panX = stageW * 0.5 - targetRelX * state.mapWidth * state.zoom;
+      state.panY = stageH * 0.5 - targetRelY * state.mapHeight * state.zoom;
+    } else {
+      state.zoom = (oldPxPerSvg * newVbW) / state.mapWidth;
+      state.panX = stageW * 0.5 - oldRelX * state.mapWidth * state.zoom;
+      state.panY = stageH * 0.5 - oldRelY * state.mapHeight * state.zoom;
+    }
     applyTransform();
   } else if (!skipReset) {
     resetView();
@@ -1855,6 +1918,26 @@ function renderMarkers() {
   layer.innerHTML = "";
 
   const useSat = isSatActive(mapObj);
+  if (els.showMapLabels?.checked !== false) {
+    for (const lbl of mapObj.labels || []) {
+      if (!lbl?.text) continue;
+      const onFl = !lbl.floor || isOnCurrentFloor(lbl.floor);
+      if (!onFl) continue;
+      const lx = useSat && lbl.sat_px !== undefined ? lbl.sat_px : lbl.px;
+      const ly = useSat && lbl.sat_py !== undefined ? lbl.sat_py : lbl.py;
+      if (lx === undefined || ly === undefined || isNaN(lx) || isNaN(ly)) continue;
+      const el = document.createElement("div");
+      el.dataset.px = lx;
+      el.dataset.py = ly;
+      el.dataset.ox = 0;
+      el.dataset.oy = 0;
+      const rot = Number(lbl.rotation || 0);
+      const sz = Math.max(9.5, Math.min(14, (Number(lbl.size || 100) / 100) * 11.5));
+      el.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;user-select:none;z-index:5;color:rgba(226,232,240,0.78);text-shadow:0 1px 3px #000, 0 0 6px #000;font-size:" + sz + "px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;white-space:nowrap;";
+      el.innerHTML = '<span style="display:inline-block;transform:translate(-50%,-50%) rotate(' + rot + 'deg);">' + lbl.text + '</span>';
+      layer.appendChild(el);
+    }
+  }
   const rawVb = state.activeViewBox || (useSat ? mapObj.satViewBox : mapObj.viewBox) || "0 0 1000 1000";
   const vb = rawVb.trim().split(/[\s,]+/).map(Number);
   const vbX = vb.at(0) || 0, vbY = vb.at(1) || 0, vbW = vb.at(2) || 1000, vbH = vb.at(3) || 1000;
@@ -1934,22 +2017,29 @@ function renderMarkers() {
   const makeLockSvg = (bg, border) => '<svg viewBox="0 0 24 24" width="17" height="17"><rect x="4" y="10" width="16" height="12" rx="3" fill="' + bg + '" stroke="' + border + '" stroke-width="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="' + border + '" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="15.5" r="1.6" fill="#0b0e14"/></svg>';
 
   for (const lk of mapObj.locks || []) {
-    if (!isOnCurrentFloor(lk.floor)) continue;
+    const onFl = isOnCurrentFloor(lk.floor);
     const fullKey = lk.key?.id ? (allKeys.get(lk.key.id) || lk.key) : null;
     const isQuestKey = fullKey && neededKeysMap.has(fullKey.id);
     if (!els.showAllLocks.checked && !(els.showQuestKeys.checked && isQuestKey)) continue;
     const shortK = fullKey ? (tField(fullKey, "shortName") || tField(fullKey, "name")) : "";
-    const lbl = isQuestKey ? ("🔑 " + shortK) : (els.showQuestLabels?.checked && shortK ? shortK : "");
+    const flTag = !onFl && lk.floor ? (" [" + formatFloorName(lk.floor) + "]") : "";
+    const lbl = isQuestKey ? ("🔑 " + shortK + flTag) : (onFl && els.showQuestLabels?.checked && shortK ? shortK : "");
     const kName = fullKey ? tField(fullKey, "name") : (isDe ? "Unbekannter Schlüssel" : "Unknown Key");
     const priceLine = fullKey?.avg24hPrice ? (isDe ? "Flohmarkt: ~" : "Flea Market: ~") + fullKey.avg24hPrice.toLocaleString() + " ₽\n" : "";
     const lockBody = priceLine + (isDe ? "Stockwerk: " : "Floor: ") + formatFloorName(lk.floor);
     const lockTag = isDe ? "Schlüsseltür" : "Locked Door";
     const lockSvg = isQuestKey ? makeLockSvg("#ca8a04", "#fef08a") : makeLockSvg("#7e22ce", "#e9d5ff");
     const openLockPopup = () => {
+      if (!onFl && lk.floor) {
+        const defFl = mapObj.defaultFloor || "Ground_Level";
+        const tgtFl = (lk.floor === "Ground_Level" || lk.floor === "Ground_Floor") ? defFl : lk.floor;
+        if ((mapObj.floors || []).includes(tgtFl) || tgtFl === defFl) selectFloor(tgtFl);
+        else selectFloor("ALL");
+      }
       if (fullKey) openKeySourceDetail(fullKey, lk.floor);
       else showDetails(lockTag, kName, lockBody);
     };
-    addPin(lk, isQuestKey ? "#facc15" : "#d8b4fe", lbl, isQuestKey, openLockPopup, [], lockSvg, [], lockTag + ": " + kName, lockBody);
+    addPin(lk, isQuestKey ? "#facc15" : "#d8b4fe", lbl, isQuestKey, openLockPopup, [], lockSvg, [], lockTag + ": " + kName, lockBody, !onFl);
   }
 
   if (state.activeKeySpawns.size > 0) {
@@ -1962,7 +2052,15 @@ function renderMarkers() {
           const fullKeyName = tField(kObj, "name") || kObj.id;
           const flTag = !onFl && sp.floor ? (" [" + formatFloorName(sp.floor) + "]") : "";
           const spLbl = (isDe ? "🗝️ Fundort: " : "🗝️ Spawn: ") + (tField(kObj, "shortName") || fullKeyName) + flTag;
-          addPin(sp, "#22c55e", spLbl, true, () => openKeySourceDetail(kObj), [], null, [], (isDe ? "Schlüssel-Fundort: " : "Key Spawn: ") + fullKeyName, (isDe ? "Stockwerk: " : "Floor: ") + formatFloorName(sp.floor), !onFl);
+          addPin(sp, "#22c55e", spLbl, true, () => {
+            if (!onFl && sp.floor) {
+              const defFl = mapObj.defaultFloor || "Ground_Level";
+              const tgtFl = (sp.floor === "Ground_Level" || sp.floor === "Ground_Floor") ? defFl : sp.floor;
+              if ((mapObj.floors || []).includes(tgtFl) || tgtFl === defFl) selectFloor(tgtFl);
+              else selectFloor("ALL");
+            }
+            openKeySourceDetail(kObj);
+          }, [], null, [], (isDe ? "Schlüssel-Fundort: " : "Key Spawn: ") + fullKeyName, (isDe ? "Stockwerk: " : "Floor: ") + formatFloorName(sp.floor), !onFl);
         }
       }
     }
@@ -2331,7 +2429,7 @@ function renderMarkers() {
     pin.dataset.px = c.px; pin.dataset.py = c.py;
     pin.dataset.ox = offset; pin.dataset.oy = offset;
     const isGpsPin = c.items.some(i => (i.detailTitle || "").startsWith("Live-GPS"));
-    const fadeCss = c.isFaded ? "opacity:0.45;" : "";
+    const fadeCss = c.isFaded ? "opacity:0.45;transition:opacity 0.1s;" : "";
     pin.style.cssText = "position:absolute;left:0;top:0;display:flex;align-items:center;gap:4px;pointer-events:auto;cursor:pointer;" + fadeCss + "z-index:" + (isGpsPin ? 9999 : (c.isFaded ? 18 : (c.isLarge ? 25 : (c.iconUrl ? 15 : 10)))) + ";";
 
     if (c.iconUrl) {
@@ -2345,11 +2443,33 @@ function renderMarkers() {
     }
 
     const labels = [...new Set(c.items.map(i => i.labelText).filter(Boolean))];
+    let hoverBadge = null;
     if (labels.length > 0) {
       const lbl = document.createElement("span");
       lbl.textContent = labels.length === 1 ? labels.at(0) : labels.at(0) + " (+" + (labels.length - 1) + ")";
       lbl.style.cssText = "color:" + c.color + ";background:rgba(10,12,16,0.88);border:1px solid rgba(0,0,0,0.95);padding:1px 4px;border-radius:3px;font-size:9.5px;font-weight:700;white-space:nowrap;line-height:1.1;";
       pin.appendChild(lbl);
+    } else if (c.isFaded) {
+      const hoverTexts = [...new Set(c.items.map(i => i.detailTitle || "").filter(Boolean))];
+      if (hoverTexts.length > 0) {
+        hoverBadge = document.createElement("span");
+        hoverBadge.textContent = hoverTexts.length === 1 ? hoverTexts.at(0) : hoverTexts.at(0) + " (+" + (hoverTexts.length - 1) + ")";
+        hoverBadge.style.cssText = "display:none;color:" + c.color + ";background:rgba(10,12,16,0.95);border:1px solid " + c.color + ";box-shadow:0 4px 12px rgba(0,0,0,0.85);padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;white-space:nowrap;line-height:1.15;";
+        pin.appendChild(hoverBadge);
+      }
+    }
+
+    if (c.isFaded) {
+      pin.onmouseenter = () => {
+        pin.style.opacity = "1";
+        pin.style.zIndex = "500";
+        if (hoverBadge) hoverBadge.style.display = "inline-block";
+      };
+      pin.onmouseleave = () => {
+        pin.style.opacity = "0.45";
+        pin.style.zIndex = "18";
+        if (hoverBadge) hoverBadge.style.display = "none";
+      };
     }
     pin.onclick = (e) => {
       e.stopPropagation();
@@ -2495,7 +2615,7 @@ function setupEvents() {
   els.onlySelectedQuests.onchange = () => { savePrefs(); renderQuestList(); };
   if (els.showCompletedQuests) els.showCompletedQuests.onchange = () => { savePrefs(); renderQuestList(); };
   els.clearQuestsBtn.onclick = () => { for (const q of state.maps[state.currentMapKey].questObjectives || []) state.selectedQuests.delete(q.taskId); savePrefs(); renderQuestList(); renderPacklist(); renderMarkers(); };
-  [els.showExtracts, els.showTransits, els.showBpDocs, els.showQuestLabels, els.showQuestKeys, els.showAllLocks, els.showSpawns, els.showBosses].filter(Boolean).forEach(chk => chk.onchange = () => { savePrefs(); renderMarkers(); });
+  [els.showExtracts, els.showTransits, els.showBpDocs, els.showMapLabels, els.showQuestLabels, els.showQuestKeys, els.showAllLocks, els.showSpawns, els.showBosses].filter(Boolean).forEach(chk => chk.onchange = () => { savePrefs(); renderMarkers(); });
 
   els.mapStage.addEventListener("wheel", (e) => {
     if (e.target.closest("#packlistHud, #detailCard, #settingsModal, #noMapQuestBoard")) return;
@@ -2526,8 +2646,10 @@ function setupEvents() {
     const vb = rawVb.trim().split(/[\s,]+/).map(Number);
     const vbX = vb.at(0) || 0, vbY = vb.at(1) || 0, vbW = vb.at(2) || 1000, vbH = vb.at(3) || 1000;
 
-    let bestPin = null, bestDist = 16;
+    if (e.target.closest("#htmlMarkerLayer .marker-group")) return;
+    let bestPin = null, bestDist = 9;
     for (const pin of document.querySelectorAll("#htmlMarkerLayer .marker-group")) {
+      if (pin.style.opacity === "0.45") continue;
       const px = Number(pin.dataset.px), py = Number(pin.dataset.py);
       if (isNaN(px) || isNaN(py)) continue;
       const pinStageX = state.panX + ((px - vbX) / vbW) * state.mapWidth * state.zoom;
@@ -2606,6 +2728,7 @@ function buildBackupPayload() {
 let autoBackupTimer = null;
 function triggerServerAutoBackup() {
   if (!liveSyncState.autoBackup) return;
+  if (state.selectedQuests.size === 0 && state.completedQuests.size === 0 && state.completedObjectives.size === 0) return;
   clearTimeout(autoBackupTimer);
   autoBackupTimer = setTimeout(() => {
     fetch("/api/backup/save", {
@@ -3092,6 +3215,8 @@ async function pollTarkovLiveSync(forceApply = false) {
       changed = true;
     }
 
+    const isFirstSync = !liveSyncState._didInitialSync;
+    liveSyncState._didInitialSync = true;
     const isNewRaid = Boolean(data.raidSeq && data.raidSeq !== liveSyncState.lastRaidSeq);
     if (isNewRaid) {
       liveSyncState.lastRaidSeq = data.raidSeq;
@@ -3106,7 +3231,7 @@ async function pollTarkovLiveSync(forceApply = false) {
       }
     }
 
-    if (isNewRaid && liveSyncState.autoMap && data.lastMap && state.maps[data.lastMap] && state.currentMapKey !== data.lastMap) {
+    if (isNewRaid && (!isFirstSync || nowInRaid) && liveSyncState.autoMap && data.lastMap && state.maps[data.lastMap] && state.currentMapKey !== data.lastMap) {
       savePrefs(); await loadMap(data.lastMap); return;
     }
 

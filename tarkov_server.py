@@ -3,6 +3,7 @@ import re
 import glob
 import json
 import math
+import time
 import string
 import winreg
 from datetime import datetime
@@ -229,10 +230,20 @@ def scan_latest_screenshot(map_key, delete_after=False):
     sdir = detect_eft_screenshots_dir()
     if not sdir:
         return None
-    files = sorted(glob.glob(os.path.join(sdir, "*.png")) + glob.glob(os.path.join(sdir, "*.jpg")), key=os.path.getmtime)
-    if not files:
+    latest = None
+    latest_mtime = -1.0
+    try:
+        with os.scandir(sdir) as it:
+            for entry in it:
+                if entry.is_file() and entry.name.lower().endswith((".png", ".jpg")):
+                    mt = entry.stat().st_mtime
+                    if mt > latest_mtime:
+                        latest_mtime = mt
+                        latest = entry.path
+    except Exception:
         return None
-    latest = files[-1]
+    if not latest or (time.time() - latest_mtime) > 900:
+        return None
     bname = os.path.basename(latest)
     m = SCREENSHOT_GPS_RE.search(bname)
     if not m:
@@ -263,7 +274,7 @@ def scan_latest_screenshot(map_key, delete_after=False):
     if cal.get("floors"):
         best_floor = min(cal["floors"].items(), key=lambda kv: abs(kv[1] - y))[0]
 
-    ts_val = os.path.getmtime(latest)
+    ts_val = latest_mtime
     if delete_after:
         try:
             os.remove(latest)
@@ -295,7 +306,7 @@ STARTER_QUEST_IDS = {
     "657315df034d76585f032e01", "657315e4a6af4ab4b50f3459", "657315ea034d76585f032e02",
 }
 
-def parse_push_notifications(text, started_set, completed_set, raid_info, zones_set=None, my_aid=""):
+def parse_push_notifications(text, started_set, completed_set, raid_info, zones_set=None, my_aid="", my_pid=""):
     for m in TEMPLATE_QUEST_RE.finditer(text):
         qid, kind = m.group(1).lower(), m.group(2).lower()
         if kind == "description":
@@ -322,11 +333,33 @@ def parse_push_notifications(text, started_set, completed_set, raid_info, zones_
                 raid_info["lastFaction"] = "scav" if sm.group(1).lower() == "savage" else "pmc"
             cm, rm, fm, tm = WEATHER_CLOUD_RE.search(blk), WEATHER_RAIN_RE.search(blk), WEATHER_FOG_RE.search(blk), TIME_VAR_RE.search(blk)
             raid_info["weather"] = {"cloud": cm.group(1) if cm else "", "rain": rm.group(1) if rm else "", "fog": fm.group(1) if fm else "", "timeVariant": tm.group(1) if tm else ""}
-        elif any(t in blow for t in ('"type": "groupmatchraidready"', '"type": "groupmatchinvitesend"', '"type": "groupmatchupdate"')):
-            sub = blk[re.search(rf'"aid"\s*:\s*{re.escape(my_aid)}\b', blk).end():] if (my_aid and re.search(rf'"aid"\s*:\s*{re.escape(my_aid)}\b', blk)) else ("" if my_aid else blk)
-            nlm = NICK_LVL_RE.search(sub[:600]) if sub else None
-            if nlm:
-                raid_info["playerName"], raid_info["playerLevel"] = nlm.group(1), int(nlm.group(2))
+        elif '"nickname"' in blow and '"level"' in blow:
+            j_start = blk.find("{")
+            if j_start != -1:
+                try:
+                    payload_obj, _ = json.JSONDecoder().raw_decode(blk, j_start)
+                    stack = [payload_obj]
+                    while stack:
+                        cur = stack.pop()
+                        if isinstance(cur, dict):
+                            aid_val = str(cur.get("aid") or cur.get("accountId") or "").strip()
+                            pid_val = str(cur.get("_id") or cur.get("profileId") or cur.get("ProfileId") or "").strip().lower()
+                            if isinstance(cur.get("Info"), dict):
+                                info_obj = cur["Info"]
+                                nick = info_obj.get("Nickname")
+                                lvl = info_obj.get("Level")
+                                is_me = bool((my_pid and pid_val == my_pid.lower()) or (my_aid and aid_val == str(my_aid)))
+                                if nick and lvl is not None and is_me:
+                                    raid_info["playerName"] = str(nick)
+                                    raid_info["playerLevel"] = int(lvl)
+                                    break
+                            for k_sub, v_sub in cur.items():
+                                if k_sub != "Info" and isinstance(v_sub, (dict, list)):
+                                    stack.append(v_sub)
+                        elif isinstance(cur, list):
+                            stack.extend(cur)
+                except Exception:
+                    pass
         elif '"type": "userconfirmed"' in blow:
             lm = RAID_LOC_RE.search(blk)
             if lm and MAP_CODE_TO_KEY.get(lm.group(1).lower()):
@@ -371,14 +404,60 @@ def parse_output_logs(text, zones_set, raid_info=None):
                 raid_info["lastFaction"] = "pmc" if saw_insurance else "scav"; saw_insurance = False
             elif "side = savage" in low and "wasn't found" not in low: raid_info["lastFaction"] = "scav"
             elif "side = pmc" in low and "wasn't found" not in low: raid_info["lastFaction"] = "pmc"
-_HISTORY_CACHE = {"cacheKey": "", "completed": set(), "started": set(), "zones": set(), "scannedDirs": set(), "playerName": "", "playerLevel": None}
+HISTORY_CACHE_FILE = os.path.join(BASE_DIR, ".log_history_cache.json")
+_HISTORY_CACHE = {"loaded": False, "cacheKey": "", "completed": set(), "started": set(), "zones": set(), "scannedDirs": set(), "dirProfiles": {}, "playerName": "", "playerLevel": None}
+
+def _load_disk_history_cache(cache_key):
+    if _HISTORY_CACHE["loaded"] and _HISTORY_CACHE["cacheKey"] == cache_key:
+        return
+    _HISTORY_CACHE.update({"loaded": True, "cacheKey": cache_key, "completed": set(), "started": set(), "zones": set(), "scannedDirs": set(), "dirProfiles": {}, "playerName": "", "playerLevel": None})
+    if os.path.exists(HISTORY_CACHE_FILE):
+        try:
+            raw = json.load(open(HISTORY_CACHE_FILE, "r", encoding="utf-8"))
+            if raw.get("cacheKey") == cache_key:
+                _HISTORY_CACHE["completed"] = set(raw.get("completed") or [])
+                _HISTORY_CACHE["started"] = set(raw.get("started") or [])
+                _HISTORY_CACHE["zones"] = set(raw.get("zones") or [])
+                _HISTORY_CACHE["scannedDirs"] = set(raw.get("scannedDirs") or [])
+                _HISTORY_CACHE["dirProfiles"] = dict(raw.get("dirProfiles") or {})
+                _HISTORY_CACHE["playerName"] = raw.get("playerName") or ""
+                _HISTORY_CACHE["playerLevel"] = raw.get("playerLevel")
+        except Exception:
+            pass
+
+def _save_disk_history_cache():
+    try:
+        payload = {
+            "cacheKey": _HISTORY_CACHE["cacheKey"],
+            "completed": sorted(_HISTORY_CACHE["completed"]),
+            "started": sorted(_HISTORY_CACHE["started"]),
+            "zones": sorted(_HISTORY_CACHE["zones"]),
+            "scannedDirs": sorted(_HISTORY_CACHE["scannedDirs"]),
+            "dirProfiles": _HISTORY_CACHE["dirProfiles"],
+            "playerName": _HISTORY_CACHE["playerName"],
+            "playerLevel": _HISTORY_CACHE["playerLevel"],
+        }
+        with open(HISTORY_CACHE_FILE, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False)
+    except Exception:
+        pass
 
 def get_session_profile_info(sdir):
+    bname = os.path.basename(sdir)
+    cached = _HISTORY_CACHE["dirProfiles"].get(bname)
+    if cached and (cached[0] or cached[1]):
+        return cached[0], cached[1]
     for af in glob.glob(os.path.join(sdir, "*application*.log")):
         try:
-            m = PROF_ACC_RE.search(open(af, "r", encoding="utf-8", errors="ignore").read())
-            if m: return m.group(1).lower(), m.group(2)
-        except Exception: pass
+            with open(af, "r", encoding="utf-8", errors="ignore") as f:
+                content = f.read()
+            m = PROF_ACC_RE.search(content)
+            if m:
+                res = (m.group(1).lower(), m.group(2))
+                _HISTORY_CACHE["dirProfiles"][bname] = [res[0], res[1]]
+                return res
+        except Exception:
+            pass
     return "", ""
 
 def scan_eft_logs(logs_dir, is_custom=False, write_debug=False, active_map_hint="", delete_screenshots=False):
@@ -395,11 +474,24 @@ def scan_eft_logs(logs_dir, is_custom=False, write_debug=False, active_map_hint=
         return result
 
     result["found"] = True
-    all_dirs = sorted([d for d in glob.glob(os.path.join(logs_dir, "log_*")) if os.path.isdir(d)], key=os.path.getmtime)
+    dir_entries = []
+    try:
+        with os.scandir(logs_dir) as it:
+            for entry in it:
+                if entry.is_dir() and entry.name.startswith("log_"):
+                    dir_entries.append((entry.stat().st_mtime, entry.path))
+    except Exception:
+        pass
+    dir_entries.sort(key=lambda x: x[0])
+    all_dirs = [p for _, p in dir_entries]
+
     active_pid, active_aid = "", ""
     for sdir in reversed(all_dirs):
         pid, aid = get_session_profile_info(sdir)
         if pid: active_pid, active_aid = pid, aid; break
+
+    cache_key = f"{logs_dir}::{active_pid}"
+    _load_disk_history_cache(cache_key)
 
     session_dirs = []
     for sdir in reversed(all_dirs):
@@ -408,17 +500,14 @@ def scan_eft_logs(logs_dir, is_custom=False, write_debug=False, active_map_hint=
         session_dirs.append(sdir)
     session_dirs.reverse()
 
-    cache_key = f"{logs_dir}::{active_pid}"
-    if _HISTORY_CACHE["cacheKey"] != cache_key:
-        _HISTORY_CACHE.update({"cacheKey": cache_key, "completed": set(), "started": set(), "zones": set(), "scannedDirs": set(), "playerName": "", "playerLevel": None})
-
     latest_dir = session_dirs[-1] if session_dirs else None
+    cache_dirty = False
     for sdir in session_dirs[:-1]:
         bname = os.path.basename(sdir)
         if bname in _HISTORY_CACHE["scannedDirs"]: continue
         dummy = {"lastMap": None, "lastFaction": None, "raidSeq": 0, "inRaid": False, "raidStartTs": "", "weather": {}, "playerName": "", "playerLevel": None}
         for lf in sorted(glob.glob(os.path.join(sdir, "*push-notifications*.log")), key=os.path.getmtime):
-            try: parse_push_notifications(open(lf, "r", encoding="utf-8", errors="ignore").read(), _HISTORY_CACHE["started"], _HISTORY_CACHE["completed"], dummy, _HISTORY_CACHE["zones"], active_aid)
+            try: parse_push_notifications(open(lf, "r", encoding="utf-8", errors="ignore").read(), _HISTORY_CACHE["started"], _HISTORY_CACHE["completed"], dummy, _HISTORY_CACHE["zones"], active_aid, active_pid)
             except Exception: pass
         if dummy["playerName"]: _HISTORY_CACHE["playerName"] = dummy["playerName"]
         if dummy["playerLevel"]: _HISTORY_CACHE["playerLevel"] = dummy["playerLevel"]
@@ -426,6 +515,10 @@ def scan_eft_logs(logs_dir, is_custom=False, write_debug=False, active_map_hint=
             try: parse_output_logs(open(lf, "r", encoding="utf-8", errors="ignore").read(), _HISTORY_CACHE["zones"], None)
             except Exception: pass
         _HISTORY_CACHE["scannedDirs"].add(bname)
+        cache_dirty = True
+
+    if cache_dirty:
+        _save_disk_history_cache()
 
     started_set, completed_set, zones_set = set(_HISTORY_CACHE["started"]), set(_HISTORY_CACHE["completed"]), set(_HISTORY_CACHE["zones"])
     raid_info = {"lastMap": None, "lastFaction": None, "raidSeq": 0, "gameMode": "", "inRaid": False, "raidStartTs": "", "weather": {}, "playerName": _HISTORY_CACHE["playerName"], "playerLevel": _HISTORY_CACHE["playerLevel"]}
@@ -435,7 +528,7 @@ def scan_eft_logs(logs_dir, is_custom=False, write_debug=False, active_map_hint=
             try: parse_output_logs(open(lf, "r", encoding="utf-8", errors="ignore").read(), zones_set, raid_info)
             except Exception: pass
         for lf in sorted(glob.glob(os.path.join(latest_dir, "*push-notifications*.log")), key=os.path.getmtime):
-            try: parse_push_notifications(open(lf, "r", encoding="utf-8", errors="ignore").read(), started_set, completed_set, raid_info, zones_set, active_aid)
+            try: parse_push_notifications(open(lf, "r", encoding="utf-8", errors="ignore").read(), started_set, completed_set, raid_info, zones_set, active_aid, active_pid)
             except Exception: pass
         for lf in sorted(glob.glob(os.path.join(latest_dir, "*application*.log")), key=os.path.getmtime):
             try: parse_application_session(open(lf, "r", encoding="utf-8", errors="ignore").read(), raid_info)
