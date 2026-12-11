@@ -2763,9 +2763,10 @@ const liveSyncState = {
 
 function buildBackupPayload() {
   return {
-    version: 3, exportedAt: new Date().toISOString(),
+    version: 4, exportedAt: new Date().toISOString(),
     gameMode: state.gameMode,
     lang: state.lang, faction: state.faction, mapStyle: state.mapStyle, satZoom: state.satZoom,
+    itemIconSize: state.itemIconSize, uiTheme: state.uiTheme, customAccent: state.customAccent,
     hiddenMaps: [...state.hiddenMaps], currentMapKey: state.currentMapKey,
     selectedQuests: [...state.selectedQuests], completedQuests: [...state.completedQuests],
     completedObjectives: [...state.completedObjectives],
@@ -2773,7 +2774,19 @@ function buildBackupPayload() {
     collapsedSidebarQuests: [...state.collapsedSidebarQuests],
     collapsedSidebarSections: [...state.collapsedSidebarSections],
     packCollapsedGroups: [...state.packCollapsedGroups],
-    filters: getFilterState()
+    filters: getFilterState(),
+    liveSync: {
+      enabled: liveSyncState.enabled,
+      autoMap: liveSyncState.autoMap,
+      autoFaction: liveSyncState.autoFaction,
+      autoRaidMode: liveSyncState.autoRaidMode,
+      gpsEnabled: liveSyncState.gpsEnabled,
+      gpsAutoCenter: liveSyncState.gpsAutoCenter,
+      gpsAutoZoom: liveSyncState.gpsAutoZoom,
+      deleteScreenshots: liveSyncState.deleteScreenshots,
+      autoBackup: liveSyncState.autoBackup,
+      autoLoadBackup: liveSyncState.autoLoadBackup
+    }
   };
 }
 
@@ -2827,6 +2840,24 @@ async function applyBackupObject(data, silent = false) {
   if (data.faction) state.faction = data.faction;
   if (data.mapStyle) state.mapStyle = data.mapStyle;
   if (data.satZoom) state.satZoom = data.satZoom;
+  if (data.itemIconSize) state.itemIconSize = data.itemIconSize;
+  if (data.uiTheme) { state.uiTheme = data.uiTheme; applyUiTheme(); }
+  if (data.customAccent) { state.customAccent = data.customAccent; applyUiTheme(); }
+  if (data.liveSync && typeof data.liveSync === "object") {
+    Object.assign(liveSyncState, data.liveSync);
+    localStorage.setItem("tq_sync_enabled", String(liveSyncState.enabled));
+    localStorage.setItem("tq_sync_automap", String(liveSyncState.autoMap));
+    localStorage.setItem("tq_sync_autofaction", String(liveSyncState.autoFaction));
+    localStorage.setItem("tq_sync_autoraidmode", String(liveSyncState.autoRaidMode));
+    localStorage.setItem("tq_sync_gps", String(liveSyncState.gpsEnabled));
+    localStorage.setItem("tq_sync_gps_center", String(liveSyncState.gpsAutoCenter));
+    localStorage.setItem("tq_sync_gps_zoom", String(liveSyncState.gpsAutoZoom));
+    localStorage.setItem("tq_sync_del_ss", String(liveSyncState.deleteScreenshots));
+    localStorage.setItem("tq_sync_autobackup", String(liveSyncState.autoBackup));
+    localStorage.setItem("tq_sync_autoload_backup", String(liveSyncState.autoLoadBackup));
+    const oldSyncBox = document.getElementById("liveSyncSettingsBox");
+    if (oldSyncBox) { oldSyncBox.remove(); ensureLiveSyncSettingsUI(); }
+  }
   if (Array.isArray(data.hiddenMaps)) state.hiddenMaps = new Set(data.hiddenMaps);
   if (Array.isArray(data.selectedQuests)) state.selectedQuests = new Set(data.selectedQuests);
   if (Array.isArray(data.completedQuests)) state.completedQuests = new Set(data.completedQuests);
@@ -2969,16 +3000,16 @@ function ensureLiveSyncSettingsUI() {
   chkDelSs.checked = liveSyncState.deleteScreenshots;
   chkAutoB.checked = liveSyncState.autoBackup; chkAutoL.checked = liveSyncState.autoLoadBackup;
 
-  chkEn.onchange = () => { liveSyncState.enabled = chkEn.checked; localStorage.setItem("tq_sync_enabled", String(chkEn.checked)); if (chkEn.checked) pollTarkovLiveSync(true); };
-  chkMap.onchange = () => { liveSyncState.autoMap = chkMap.checked; localStorage.setItem("tq_sync_automap", String(chkMap.checked)); };
-  chkFac.onchange = () => { liveSyncState.autoFaction = chkFac.checked; localStorage.setItem("tq_sync_autofaction", String(chkFac.checked)); };
-  chkRaid.onchange = () => { liveSyncState.autoRaidMode = chkRaid.checked; localStorage.setItem("tq_sync_autoraidmode", String(chkRaid.checked)); };
-  chkGps.onchange = () => { liveSyncState.gpsEnabled = chkGps.checked; localStorage.setItem("tq_sync_gps", String(chkGps.checked)); if (!chkGps.checked) { liveSyncState.currentGps = null; renderMarkers(); } };
-  chkGpsCen.onchange = () => { liveSyncState.gpsAutoCenter = chkGpsCen.checked; localStorage.setItem("tq_sync_gps_center", String(chkGpsCen.checked)); };
-  if (chkGpsZoom) chkGpsZoom.onchange = () => { liveSyncState.gpsAutoZoom = chkGpsZoom.checked; localStorage.setItem("tq_sync_gps_zoom", String(chkGpsZoom.checked)); };
-  chkDelSs.onchange = () => { liveSyncState.deleteScreenshots = chkDelSs.checked; localStorage.setItem("tq_sync_del_ss", String(chkDelSs.checked)); };
+  chkEn.onchange = () => { liveSyncState.enabled = chkEn.checked; localStorage.setItem("tq_sync_enabled", String(chkEn.checked)); triggerServerAutoBackup(); if (chkEn.checked) pollTarkovLiveSync(true); };
+  chkMap.onchange = () => { liveSyncState.autoMap = chkMap.checked; localStorage.setItem("tq_sync_automap", String(chkMap.checked)); triggerServerAutoBackup(); };
+  chkFac.onchange = () => { liveSyncState.autoFaction = chkFac.checked; localStorage.setItem("tq_sync_autofaction", String(chkFac.checked)); triggerServerAutoBackup(); };
+  chkRaid.onchange = () => { liveSyncState.autoRaidMode = chkRaid.checked; localStorage.setItem("tq_sync_autoraidmode", String(chkRaid.checked)); triggerServerAutoBackup(); };
+  chkGps.onchange = () => { liveSyncState.gpsEnabled = chkGps.checked; localStorage.setItem("tq_sync_gps", String(chkGps.checked)); triggerServerAutoBackup(); if (!chkGps.checked) { liveSyncState.currentGps = null; renderMarkers(); } };
+  chkGpsCen.onchange = () => { liveSyncState.gpsAutoCenter = chkGpsCen.checked; localStorage.setItem("tq_sync_gps_center", String(chkGpsCen.checked)); triggerServerAutoBackup(); };
+  if (chkGpsZoom) chkGpsZoom.onchange = () => { liveSyncState.gpsAutoZoom = chkGpsZoom.checked; localStorage.setItem("tq_sync_gps_zoom", String(chkGpsZoom.checked)); triggerServerAutoBackup(); };
+  chkDelSs.onchange = () => { liveSyncState.deleteScreenshots = chkDelSs.checked; localStorage.setItem("tq_sync_del_ss", String(chkDelSs.checked)); triggerServerAutoBackup(); };
   chkAutoB.onchange = () => { liveSyncState.autoBackup = chkAutoB.checked; localStorage.setItem("tq_sync_autobackup", String(chkAutoB.checked)); if (chkAutoB.checked) triggerServerAutoBackup(); };
-  chkAutoL.onchange = () => { liveSyncState.autoLoadBackup = chkAutoL.checked; localStorage.setItem("tq_sync_autoload_backup", String(chkAutoL.checked)); };
+  chkAutoL.onchange = () => { liveSyncState.autoLoadBackup = chkAutoL.checked; localStorage.setItem("tq_sync_autoload_backup", String(chkAutoL.checked)); triggerServerAutoBackup(); };
   const selIcon = document.getElementById("selItemIconSize");
   if (selIcon) {
     selIcon.value = state.itemIconSize;

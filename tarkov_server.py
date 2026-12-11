@@ -496,7 +496,7 @@ def scan_eft_logs(logs_dir, is_custom=False, write_debug=False, active_map_hint=
     session_dirs = []
     for sdir in reversed(all_dirs):
         pid, _ = get_session_profile_info(sdir)
-        if pid and active_pid and pid != active_pid: break
+        if pid and active_pid and pid != active_pid: continue
         session_dirs.append(sdir)
     session_dirs.reverse()
 
