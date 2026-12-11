@@ -310,9 +310,7 @@ def parse_push_notifications(text, started_set, completed_set, raid_info, zones_
     for m in TEMPLATE_QUEST_RE.finditer(text):
         qid, kind = m.group(1).lower(), m.group(2).lower()
         if kind == "description":
-            if qid in completed_set or (qid in STARTER_QUEST_IDS and len(completed_set) >= 5):
-                started_set.clear(); completed_set.clear()
-                if zones_set is not None: zones_set.clear()
+            completed_set.discard(qid)
             started_set.add(qid)
         elif kind == "successmessagetext":
             completed_set.add(qid)
