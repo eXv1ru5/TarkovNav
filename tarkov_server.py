@@ -306,6 +306,15 @@ STARTER_QUEST_IDS = {
     "657315df034d76585f032e01", "657315e4a6af4ab4b50f3459", "657315ea034d76585f032e02",
 }
 
+def _set_raid_map(raid_info, mkey, ts_str=""):
+    if not mkey:
+        return
+    prev_ts = raid_info.get("lastMapTs") or ""
+    if not ts_str or not prev_ts or ts_str >= prev_ts:
+        raid_info["lastMap"] = mkey
+        if ts_str:
+            raid_info["lastMapTs"] = ts_str
+
 def parse_push_notifications(text, started_set, completed_set, raid_info, zones_set=None, my_aid="", my_pid=""):
     for m in TEMPLATE_QUEST_RE.finditer(text):
         qid, kind = m.group(1).lower(), m.group(2).lower()
@@ -324,7 +333,7 @@ def parse_push_notifications(text, started_set, completed_set, raid_info, zones_
         if '"type": "groupmatchraidsettings"' in blow:
             lm = RAID_LOC_RE.search(blk)
             if lm and MAP_CODE_TO_KEY.get(lm.group(1).lower()):
-                raid_info["lastMap"] = MAP_CODE_TO_KEY[lm.group(1).lower()]
+                _set_raid_map(raid_info, MAP_CODE_TO_KEY[lm.group(1).lower()], ts_str)
                 raid_info["raidSeq"] += 1
             sm = RAID_SIDE_RE.search(blk)
             if sm:
@@ -361,7 +370,7 @@ def parse_push_notifications(text, started_set, completed_set, raid_info, zones_
         elif '"type": "userconfirmed"' in blow:
             lm = RAID_LOC_RE.search(blk)
             if lm and MAP_CODE_TO_KEY.get(lm.group(1).lower()):
-                raid_info["lastMap"] = MAP_CODE_TO_KEY[lm.group(1).lower()]
+                _set_raid_map(raid_info, MAP_CODE_TO_KEY[lm.group(1).lower()], ts_str)
             raid_info["inRaid"], raid_info["raidStartTs"] = True, ts_str
         elif '"type": "usermatchover"' in blow or '"type": "groupmatchraidnotready"' in blow:
             raid_info["inRaid"], raid_info["raidStartTs"] = False, ""
@@ -377,7 +386,7 @@ def parse_application_session(text, raid_info):
         if "scene preset path:maps/" in low:
             sm = SCENE_BUNDLE_RE.search(line)
             if sm and MAP_CODE_TO_KEY.get(sm.group(1).lower()):
-                raid_info["lastMap"] = MAP_CODE_TO_KEY[sm.group(1).lower()]
+                _set_raid_map(raid_info, MAP_CODE_TO_KEY[sm.group(1).lower()], ts_str)
                 raid_info["raidSeq"] += 1
         elif "gamestarted:" in low or "locationloaded:" in low:
             raid_info["inRaid"] = True
@@ -488,7 +497,7 @@ def scan_eft_logs(logs_dir, is_custom=False, write_debug=False, active_map_hint=
         pid, aid = get_session_profile_info(sdir)
         if pid: active_pid, active_aid = pid, aid; break
 
-    cache_key = f"{logs_dir}::{active_pid}"
+    cache_key = f"v2::{logs_dir}::{active_pid}"
     _load_disk_history_cache(cache_key)
 
     session_dirs = []

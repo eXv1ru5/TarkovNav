@@ -65,13 +65,13 @@ function openQuestDossierModal(q) {
 
   const formatDossierObjText = (o) => {
     let rawDesc = tField(o, "description");
-    const allReqs = [...(o.requiredItems || []), ...(o.handoverItems || []), ...(o.neededKeys || [])];
+    const allReqs = [...(o.requiredItems || []), ...(o.handoverItems || [])];
     const names = allReqs.map(it => tField(it, "name")).filter(Boolean);
     if (allReqs.length && names.length) {
       const maxCnt = Math.max(...allReqs.map(it => Number(it.count) || 1));
       const low = rawDesc.toLowerCase();
       const hasSpecificItem = rawDesc.includes(":") || names.some(n => low.includes(n.toLowerCase()));
-      if (/^(übergeben|abgeben|hand over|turn in|deliver)\b/i.test(rawDesc.trim()) && !hasSpecificItem) {
+      if (/^(übergeb\w*|abgeb\w*|hand over|turn in|deliver|find\w*|besorg\w*|obtain|samml\w*|collect|hol\w*|retrieve)(?=\s|$)/i.test(rawDesc.trim()) && !hasSpecificItem) {
         const listTxt = allReqs.length > 1
           ? ((maxCnt > 1 ? maxCnt + "x " : "") + (isDe ? "(Auswahl: " : "(any of: ") + names.join(", ") + ")")
           : ((maxCnt > 1 ? maxCnt + "x " : "") + names[0]);
@@ -91,7 +91,7 @@ function openQuestDossierModal(q) {
   const objRows = q.objectives.map((o, idx) => {
     const done = typeof isObjDone === "function" ? isObjDone(state.currentMapKey, o, idx) : state.completedObjectives.has(o._uid);
     const fl = o.floor ? ` <span style="color:#94a3b8;font-size:0.78rem;">[${formatFloorName(o.floor)}]</span>` : "";
-    const objIcons = hasBuildParts ? [] : [...new Map([...(o.requiredItems || []), ...(o.handoverItems || []), ...(o.neededKeys || [])].filter(it => it && it.iconLink).map(it => [it.id || it.iconLink, it])).values()];
+    const objIcons = hasBuildParts ? [] : [...new Map([...(o.requiredItems || []), ...(o.handoverItems || [])].filter(it => it && it.iconLink).map(it => [it.id || it.iconLink, it])).values()];
     const iconsHtml = objIcons.length
       ? `<div style="display:flex;align-items:center;gap:4px;flex-shrink:0;margin-left:auto;">` + objIcons.slice(0, 6).map(it => {
           const gridSrc = it.iconLink.replace("-icon.webp", "-grid-image.webp");

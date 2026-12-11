@@ -183,6 +183,7 @@ def build_master_json():
     items_raw = load_json_safe(ITEMS_JSON, {})
     traders_raw = load_json_safe(TRADERS_JSON, {})
     wiki_quests_list = load_json_safe(WIKI_QUESTS_JSON, [])
+    quest_items_names = load_json_safe(os.path.join(DATA_DIR, "quest_items_names.json"), {})
 
     tr_de = {}
     tr_en = {}
@@ -756,11 +757,17 @@ def build_master_json():
                         resolved_handover_items.append(it_info)
                     elif qi_id and iid == qi_id:
                         cdn_base = "https" + ":" + "//assets.tarkov." + "dev/"
-                        q_name = (qi_raw.get("name") if isinstance(qi_raw, dict) else "") or t_de(f"{iid} name", t_en(f"{iid} name", ""))
+                        qi_cached = quest_items_names.get(iid, {})
+                        raw_q_de = qi_cached.get("name_de") or (qi_raw.get("name") if isinstance(qi_raw, dict) else "") or t_de(f"{iid} Name", "") or t_de(f"{iid} name", "")
+                        raw_q_en = qi_cached.get("name_en") or (qi_raw.get("name") if isinstance(qi_raw, dict) else "") or t_en(f"{iid} Name", "") or t_en(f"{iid} name", "")
+                        if raw_q_de.lower().endswith(" name") or raw_q_de == iid:
+                            raw_q_de = ""
+                        if raw_q_en.lower().endswith(" name") or raw_q_en == iid:
+                            raw_q_en = ""
                         resolved_handover_items.append({
                             "id": iid,
-                            "name_de": q_name or desc_de,
-                            "name_en": q_name or desc_en,
+                            "name_de": raw_q_de or desc_de,
+                            "name_en": raw_q_en or desc_en,
                             "count": 1,
                             "iconLink": (qi_raw.get("iconLink") if isinstance(qi_raw, dict) else "") or f"{cdn_base}{iid}-icon.webp"
                         })

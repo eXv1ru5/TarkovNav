@@ -420,7 +420,12 @@ async function openSettingsModal() {
 
 function tField(obj, base) {
   if (!obj) return "";
-  const clean = (v) => (v && typeof v === "string" && !["none", "null"].includes(v.trim().toLowerCase())) ? v.trim() : "";
+  const clean = (v) => {
+    if (!v || typeof v !== "string") return "";
+    const s = v.trim();
+    if (["none", "null"].includes(s.toLowerCase()) || /^[0-9a-f]{24}\s+name$/i.test(s)) return "";
+    return s;
+  };
   const de = clean(obj[base + "_de"]), en = clean(obj[base + "_en"]);
   return state.lang === "de" ? (de || en || "") : (en || de || "");
 }
@@ -1384,12 +1389,6 @@ function collectPacklistForSelectedQuests(mapObj) {
       if (!state.selectedQuests.has(obj.taskId) || isObjDone(mKey, obj, idx) || state.completedQuests.has(obj.taskId)) return;
       const qName = tField(obj, "taskName") || obj.taskId;
       for (const k of obj.neededKeys || []) registerKey(k, mKey, mName, qName, obj.taskId);
-      for (const lk of mObj.locks || []) {
-        const sameFloor = !obj.floor || !lk.floor || obj.floor === lk.floor;
-        if (lk.key?.id && sameFloor && Math.hypot(obj.px - lk.px, obj.py - lk.py) < 12) {
-          registerKey(lk.key, mKey, mName, qName, obj.taskId);
-        }
-      }
       const objKey = mKey + "_" + (obj.objectiveId || (obj.taskId + "_" + obj.description_en));
       if (!seen.has(objKey)) {
         seen.add(objKey);
@@ -1964,10 +1963,18 @@ function renderMarkers() {
   const { keysMap: neededKeysMap } = collectPacklistForSelectedQuests(mapObj);
   if (els.showSpawns.checked) {
     for (const sp of mapObj.spawns || []) {
-      if (isOnCurrentFloor(sp.floor)) {
-        const sideTxt = (isDe ? "Seiten: " : "Sides: ") + (sp.sides || []).join(", ");
-        addPin(sp, "#f97316", "", false, () => showDetails("Spawn", sp.zoneName || "Spawn", sideTxt), [], null, [], "Spawn: " + (sp.zoneName || "Spawn"), sideTxt);
-      }
+      const onFl = isOnCurrentFloor(sp.floor);
+      const flTag = !onFl && sp.floor ? (" [" + formatFloorName(sp.floor) + "]") : "";
+      const sideTxt = (isDe ? "Seiten: " : "Sides: ") + (sp.sides || []).join(", ") + (sp.floor ? ((isDe ? "\nStockwerk: " : "\nFloor: ") + formatFloorName(sp.floor)) : "");
+      addPin(sp, "#f97316", "", false, () => {
+        if (!onFl && sp.floor) {
+          const defFl = mapObj.defaultFloor || "Ground_Level";
+          const tgtFl = (sp.floor === "Ground_Level" || sp.floor === "Ground_Floor") ? defFl : sp.floor;
+          if ((mapObj.floors || []).includes(tgtFl) || tgtFl === defFl) selectFloor(tgtFl);
+          else selectFloor("ALL");
+        }
+        showDetails("Spawn", sp.zoneName || "Spawn", sideTxt);
+      }, [], null, [], "Spawn: " + (sp.zoneName || "Spawn") + flTag, sideTxt, !onFl);
     }
   }
   if (els.showBosses.checked) {
@@ -1982,21 +1989,32 @@ function renderMarkers() {
       for (const loc of b.resolvedLocations || b.spawnLocations || []) {
         const zRaw = loc.name || loc.spawnKey || "";
         const pt = (loc.px !== undefined && loc.py !== undefined) ? loc : spawnsByZone.get(zRaw.toLowerCase());
-        if (pt && isOnCurrentFloor(pt.floor)) {
+        if (pt) {
           const bPx = useSat && pt.sat_px !== undefined ? pt.sat_px : pt.px;
           const bPy = useSat && pt.sat_py !== undefined ? pt.sat_py : pt.py;
-          const ck = Math.round(bPx) + "_" + Math.round(bPy);
+          const ck = Math.round(bPx) + "_" + Math.round(bPy) + "_" + (pt.floor || "");
           if (!grouped.has(ck)) grouped.set(ck, { point: pt, floor: pt.floor, zone: zRaw, entries: [] });
           grouped.get(ck).entries.push({ label: pct ? dName + " (" + pct + ")" : dName, detail: "• " + dName + " (" + (pct || "?") + ")" });
         }
       }
     }
+    const bossSkullSvg = '<svg viewBox="0 0 24 24" width="19" height="19"><circle cx="12" cy="12" r="10" fill="#450a0a" stroke="#ef4444" stroke-width="2"/><path d="M12 5.5c-3.3 0-6 2.4-6 5.4 0 1.9 1 3.6 2.5 4.5V17c0 .6.4 1 1 1h5c.6 0 1-.4 1-1v-1.6c1.5-.9 2.5-2.6 2.5-4.5 0-3-2.7-5.4-6-5.4z" fill="#fca5a5"/><circle cx="9.8" cy="11.2" r="1.3" fill="#450a0a"/><circle cx="14.2" cy="11.2" r="1.3" fill="#450a0a"/><path d="M10.5 15.5v2M12 15.5v2M13.5 15.5v2" stroke="#450a0a" stroke-width="1.2" stroke-linecap="round"/></svg>';
     for (const g of grouped.values()) {
+      const onFl = isOnCurrentFloor(g.floor);
+      const flTag = !onFl && g.floor ? (" [" + formatFloorName(g.floor) + "]") : "";
       const uniqueLabels = [...new Set(g.entries.map(e => e.label))];
       const titleTxt = uniqueLabels.join(", ");
-      const shortPinLbl = "☠ " + uniqueLabels[0] + (uniqueLabels.length > 1 ? " (+" + (uniqueLabels.length - 1) + ")" : "");
+      const shortPinLbl = uniqueLabels[0] + (uniqueLabels.length > 1 ? " (+" + (uniqueLabels.length - 1) + ")" : "") + flTag;
       const bodyTxt = "Spawn-Zone: " + g.zone + (isDe ? "\nStockwerk: " : "\nFloor: ") + formatFloorName(g.floor) + "\n\n" + [...new Set(g.entries.map(e => e.detail))].join("\n");
-      addPin(g.point, "#ef4444", shortPinLbl, true, () => showDetails(isDe ? "Bosse in dieser Zone" : "Bosses in This Zone", titleTxt, bodyTxt), [], null, [], (isDe ? "Bosse: " : "Bosses: ") + titleTxt, bodyTxt);
+      addPin(g.point, "#ef4444", shortPinLbl, true, () => {
+        if (!onFl && g.floor) {
+          const defFl = mapObj.defaultFloor || "Ground_Level";
+          const tgtFl = (g.floor === "Ground_Level" || g.floor === "Ground_Floor") ? defFl : g.floor;
+          if ((mapObj.floors || []).includes(tgtFl) || tgtFl === defFl) selectFloor(tgtFl);
+          else selectFloor("ALL");
+        }
+        showDetails(isDe ? "Bosse in dieser Zone" : "Bosses in This Zone", titleTxt, bodyTxt);
+      }, [], bossSkullSvg, [], (isDe ? "Bosse: " : "Bosses: ") + titleTxt, bodyTxt, !onFl);
     }
   }
 
@@ -2070,49 +2088,73 @@ function renderMarkers() {
   if (els.showExtracts.checked) {
     for (const ext of mapObj.extracts || []) {
       const fNorm = (ext.faction || "").toLowerCase();
-      if (isOnCurrentFloor(ext.floor) && (state.faction === "all" || !fNorm || fNorm === "shared" || fNorm === state.faction.toLowerCase())) {
+      if (state.faction === "all" || !fNorm || fNorm === "shared" || fNorm === state.faction.toLowerCase()) {
+        const onFl = isOnCurrentFloor(ext.floor);
         const meta = getExtractMeta(ext.faction);
         const tag = "Extract (" + (ext.faction || "Shared").toUpperCase() + ")";
         const extName = tField(ext, "name");
+        const flTag = !onFl && ext.floor ? (" [" + formatFloorName(ext.floor) + "]") : "";
         const reqTxt = tField(ext, "requirements");
-     const tipTxt = tField(ext, "tip");
-     const extBody = (isDe ? "Fraktion: " : "Faction: ") + ext.faction
-       + (isDe ? "\nStockwerk: " : "\nFloor: ") + formatFloorName(ext.floor)
-       + (reqTxt ? (isDe ? "\n⚠️ Voraussetzung: " : "\n⚠️ Requirement: ") + reqTxt : "")
-       + (tipTxt ? (isDe ? "\n💡 Hinweis: " : "\n💡 Tip: ") + tipTxt : "");
-        addPin(ext, meta.color, extName, false, () => showDetails(tag, extName, extBody), [], meta.iconUrl, [], tag + ": " + extName, extBody);
+        const tipTxt = tField(ext, "tip");
+        const extBody = (isDe ? "Fraktion: " : "Faction: ") + ext.faction
+          + (isDe ? "\nStockwerk: " : "\nFloor: ") + formatFloorName(ext.floor)
+          + (reqTxt ? (isDe ? "\n⚠️ Voraussetzung: " : "\n⚠️ Requirement: ") + reqTxt : "")
+          + (tipTxt ? (isDe ? "\n💡 Hinweis: " : "\n💡 Tip: ") + tipTxt : "");
+        addPin(ext, meta.color, extName + flTag, false, () => {
+          if (!onFl && ext.floor) {
+            const defFl = mapObj.defaultFloor || "Ground_Level";
+            const tgtFl = (ext.floor === "Ground_Level" || ext.floor === "Ground_Floor") ? defFl : ext.floor;
+            if ((mapObj.floors || []).includes(tgtFl) || tgtFl === defFl) selectFloor(tgtFl);
+            else selectFloor("ALL");
+          }
+          showDetails(tag, extName, extBody);
+        }, [], meta.iconUrl, [], tag + ": " + extName, extBody, !onFl);
       }
     }
   }
 
   if (els.showTransits?.checked) {
     for (const tr of mapObj.transits || []) {
-      if (isOnCurrentFloor(tr.floor)) {
-        const descLine = tField(tr, "description") ? tField(tr, "description") + "\n" : "";
-        const trName = tField(tr, "name");
-        const trBody = descLine + (isDe ? "Stockwerk: " : "Floor: ") + formatFloorName(tr.floor);
-        const trTag = isDe ? "Transit (Kartenwechsel)" : "Transit (Map Transfer)";
-        addPin(tr, "#f87171", trName, false, () => showDetails(trTag, trName, trBody), [], MAP_ICON_SVGS.transit, [], "Transit: " + trName, trBody);
-      }
+      const onFl = isOnCurrentFloor(tr.floor);
+      const flTag = !onFl && tr.floor ? (" [" + formatFloorName(tr.floor) + "]") : "";
+      const descLine = tField(tr, "description") ? tField(tr, "description") + "\n" : "";
+      const trName = tField(tr, "name");
+      const trBody = descLine + (isDe ? "Stockwerk: " : "Floor: ") + formatFloorName(tr.floor);
+      const trTag = isDe ? "Transit (Kartenwechsel)" : "Transit (Map Transfer)";
+      addPin(tr, "#f87171", trName + flTag, false, () => {
+        if (!onFl && tr.floor) {
+          const defFl = mapObj.defaultFloor || "Ground_Level";
+          const tgtFl = (tr.floor === "Ground_Level" || tr.floor === "Ground_Floor") ? defFl : tr.floor;
+          if ((mapObj.floors || []).includes(tgtFl) || tgtFl === defFl) selectFloor(tgtFl);
+          else selectFloor("ALL");
+        }
+        showDetails(trTag, trName, trBody);
+      }, [], MAP_ICON_SVGS.transit, [], "Transit: " + trName, trBody, !onFl);
     }
   }
 
   if (els.showBpDocs?.checked) {
     for (const spot of mapObj.bpDocs || []) {
-      if (isOnCurrentFloor(spot.floor)) {
-        const docs = (spot.docs || []).map(d => tField(d, "name") || d.id);
-        const title = docs.length === 1 ? docs.at(0) : (isDe ? "BP-Dokumente (" : "BP Documents (") + docs.length + ")";
-        const lbl = docs.length === 1 ? "📄 " + docs.at(0) : "📄 BP-Docs (" + docs.length + ")";
-        const slides = (spot.wikiImages || []).map(src => {
-          const info = spot.imgDescriptions?.[src];
-          const desc = info ? (isDe ? info.de : (info.raw || info.de)) : "";
-          return { src, caption: desc || docs.join(", ") + " • " + formatFloorName(spot.floor) };
-        });
-        addPin(spot, "#f472b6", lbl, true, () => {
-          if (slides.length > 0) openImageLightbox(title, slides, 0);
-          else showDetails(isDe ? "Battlepass-Dokumente" : "Battlepass Documents", isDe ? "Möglicher Fundort" : "Possible Spawn Location", docs.map(n => "• " + n).join("\n") + (isDe ? "\n\nStockwerk: " : "\n\nFloor: ") + formatFloorName(spot.floor));
-        }, spot.wikiImages || [], null, slides, "BP-Docs: " + title, (isDe ? "Stockwerk: " : "Floor: ") + formatFloorName(spot.floor));
-      }
+      const onFl = isOnCurrentFloor(spot.floor);
+      const flTag = !onFl && spot.floor ? (" [" + formatFloorName(spot.floor) + "]") : "";
+      const docs = (spot.docs || []).map(d => tField(d, "name") || d.id);
+      const title = docs.length === 1 ? docs.at(0) : (isDe ? "BP-Dokumente (" : "BP Documents (") + docs.length + ")";
+      const lbl = (docs.length === 1 ? "📄 " + docs.at(0) : "📄 BP-Docs (" + docs.length + ")") + flTag;
+      const slides = (spot.wikiImages || []).map(src => {
+        const info = spot.imgDescriptions?.[src];
+        const desc = info ? (isDe ? info.de : (info.raw || info.de)) : "";
+        return { src, caption: desc || docs.join(", ") + " • " + formatFloorName(spot.floor) };
+      });
+      addPin(spot, "#f472b6", lbl, true, () => {
+        if (!onFl && spot.floor) {
+          const defFl = mapObj.defaultFloor || "Ground_Level";
+          const tgtFl = (spot.floor === "Ground_Level" || spot.floor === "Ground_Floor") ? defFl : spot.floor;
+          if ((mapObj.floors || []).includes(tgtFl) || tgtFl === defFl) selectFloor(tgtFl);
+          else selectFloor("ALL");
+        }
+        if (slides.length > 0) openImageLightbox(title, slides, 0);
+        else showDetails(isDe ? "Battlepass-Dokumente" : "Battlepass Documents", isDe ? "Möglicher Fundort" : "Possible Spawn Location", docs.map(n => "• " + n).join("\n") + (isDe ? "\n\nStockwerk: " : "\n\nFloor: ") + formatFloorName(spot.floor));
+      }, spot.wikiImages || [], null, slides, "BP-Docs: " + title, (isDe ? "Stockwerk: " : "Floor: ") + formatFloorName(spot.floor), !onFl);
     }
   }
 
@@ -2762,12 +2804,21 @@ const liveSyncState = {
 };
 
 function buildBackupPayload() {
+  origSavePrefsForBackup();
+  const readModeData = (m) => ({
+    selectedQuests: JSON.parse(localStorage.getItem("tq_selected_quests_" + m) || "[]"),
+    completedQuests: JSON.parse(localStorage.getItem("tq_completed_quests_" + m) || "[]"),
+    completedObjectives: JSON.parse(localStorage.getItem("tq_completed_objectives_" + m) || "[]"),
+    activeKeySpawns: JSON.parse(localStorage.getItem("tq_active_key_spawns_" + m) || "[]")
+  });
   return {
-    version: 4, exportedAt: new Date().toISOString(),
+    version: 5, exportedAt: new Date().toISOString(),
     gameMode: state.gameMode,
     lang: state.lang, faction: state.faction, mapStyle: state.mapStyle, satZoom: state.satZoom,
     itemIconSize: state.itemIconSize, uiTheme: state.uiTheme, customAccent: state.customAccent,
     hiddenMaps: [...state.hiddenMaps], currentMapKey: state.currentMapKey,
+    pve: readModeData("pve"),
+    pvp: readModeData("pvp"),
     selectedQuests: [...state.selectedQuests], completedQuests: [...state.completedQuests],
     completedObjectives: [...state.completedObjectives],
     activeKeySpawns: [...state.activeKeySpawns], trackedKeys: [...state.trackedKeys.entries()],
@@ -2791,9 +2842,9 @@ function buildBackupPayload() {
 }
 
 let autoBackupTimer = null;
+let _initialBackupLoadDone = false;
 function triggerServerAutoBackup() {
-  if (!liveSyncState.autoBackup) return;
-  if (state.selectedQuests.size === 0 && state.completedQuests.size === 0 && state.completedObjectives.size === 0) return;
+  if (!liveSyncState.autoBackup || !_initialBackupLoadDone) return;
   clearTimeout(autoBackupTimer);
   autoBackupTimer = setTimeout(() => {
     fetch("/api/backup/save", {
@@ -2859,10 +2910,26 @@ async function applyBackupObject(data, silent = false) {
     if (oldSyncBox) { oldSyncBox.remove(); ensureLiveSyncSettingsUI(); }
   }
   if (Array.isArray(data.hiddenMaps)) state.hiddenMaps = new Set(data.hiddenMaps);
-  if (Array.isArray(data.selectedQuests)) state.selectedQuests = new Set(data.selectedQuests);
-  if (Array.isArray(data.completedQuests)) state.completedQuests = new Set(data.completedQuests);
-  if (Array.isArray(data.completedObjectives)) state.completedObjectives = new Set(data.completedObjectives);
-  if (Array.isArray(data.activeKeySpawns)) state.activeKeySpawns = new Set(data.activeKeySpawns);
+  for (const m of ["pve", "pvp"]) {
+    if (data[m] && typeof data[m] === "object") {
+      localStorage.setItem("tq_selected_quests_" + m, JSON.stringify(data[m].selectedQuests || []));
+      localStorage.setItem("tq_completed_quests_" + m, JSON.stringify(data[m].completedQuests || []));
+      localStorage.setItem("tq_completed_objectives_" + m, JSON.stringify(data[m].completedObjectives || []));
+      localStorage.setItem("tq_active_key_spawns_" + m, JSON.stringify(data[m].activeKeySpawns || []));
+    }
+  }
+  const activeModeBlock = data[state.gameMode];
+  if (activeModeBlock && typeof activeModeBlock === "object") {
+    state.selectedQuests = new Set(activeModeBlock.selectedQuests || []);
+    state.completedQuests = new Set(activeModeBlock.completedQuests || []);
+    state.completedObjectives = new Set(activeModeBlock.completedObjectives || []);
+    state.activeKeySpawns = new Set(activeModeBlock.activeKeySpawns || []);
+  } else {
+    if (Array.isArray(data.selectedQuests)) state.selectedQuests = new Set(data.selectedQuests);
+    if (Array.isArray(data.completedQuests)) state.completedQuests = new Set(data.completedQuests);
+    if (Array.isArray(data.completedObjectives)) state.completedObjectives = new Set(data.completedObjectives);
+    if (Array.isArray(data.activeKeySpawns)) state.activeKeySpawns = new Set(data.activeKeySpawns);
+  }
   if (Array.isArray(data.trackedKeys)) state.trackedKeys = new Map(data.trackedKeys);
   if (Array.isArray(data.collapsedSidebarQuests)) state.collapsedSidebarQuests = new Set(data.collapsedSidebarQuests);
   if (Array.isArray(data.collapsedSidebarSections)) state.collapsedSidebarSections = new Set(data.collapsedSidebarSections);
@@ -3327,6 +3394,7 @@ async function pollTarkovLiveSync(forceApply = false) {
 setTimeout(async () => {
   ensureLiveSyncSettingsUI();
   await tryAutoLoadLatestBackup();
+  _initialBackupLoadDone = true;
   await pollTarkovLiveSync(false);
 }, 1200);
 setInterval(() => pollTarkovLiveSync(false), 700);

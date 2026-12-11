@@ -151,6 +151,28 @@ def update_tarkov_dev_all(session, lang="en"):
                     json.dump(r.json(), f, ensure_ascii=False, indent=2)
         except Exception:
             pass
+
+    try:
+        gql_url = "https" + ":" + "//api." + "tarkov.dev" + "/graphql"
+        qi_en = session.post(gql_url, json={"query": "{ questItems(lang: en) { id name shortName } }"}, timeout=20).json()
+        qi_de = session.post(gql_url, json={"query": "{ questItems(lang: de) { id name shortName } }"}, timeout=20).json()
+        en_map = {x["id"]: x for x in qi_en.get("data", {}).get("questItems", []) if x.get("id")}
+        de_map = {x["id"]: x for x in qi_de.get("data", {}).get("questItems", []) if x.get("id")}
+        qi_merged = {}
+        for qid_it, it_en in en_map.items():
+            it_de = de_map.get(qid_it, {})
+            qi_merged[qid_it] = {
+                "name_en": it_en.get("name") or "",
+                "name_de": it_de.get("name") or it_en.get("name") or "",
+                "shortName_en": it_en.get("shortName") or "",
+                "shortName_de": it_de.get("shortName") or it_en.get("shortName") or ""
+            }
+        if qi_merged:
+            with open(os.path.join(DATA_DIR, "quest_items_names.json"), "w", encoding="utf-8") as f:
+                json.dump(qi_merged, f, ensure_ascii=False, indent=2)
+            print(f"  {RED}[OK]{RESET} {len(qi_merged)} official Quest Item names saved.")
+    except Exception as e:
+        print(f"  {RED}[!]{RESET} Quest items lookup skipped: {e}")
 def update_wiki_quests_and_images(session, download_new_wiki_pages=True):
     print(f"\n{BOLD_RED}=== [B] Updating Escape from Tarkov Wiki Quests & Spot Images ==={RESET}")
     print("  Thanks to the Escape from Tarkov Wiki contributors (CC BY-SA 3.0) for guides & images!")

@@ -10,6 +10,7 @@ desktop.ini
 
 # Lokale Nutzer-Daten, Logs & Backups
 .live_sync_config.json
+.log_history_cache.json
 .release_state.json
 .update_state.json
 Backups/
