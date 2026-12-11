@@ -175,6 +175,7 @@ const state = {
   packGroupBy: localStorage.getItem("tq_pack_group") || "map",
   packCollapsedGroups: new Set(JSON.parse(localStorage.getItem("tq_pack_collapsed") || "[]")),
   collapsedSidebarQuests: new Set(JSON.parse(localStorage.getItem("tq_sidebar_collapsed_quests") || "[]")),
+  collapsedSidebarSections: new Set(JSON.parse(localStorage.getItem("tq_collapsed_sidebar_sections") || '["floorSection"]')),
   zoom: 1, panX: 0, panY: 0, mapWidth: 1000, mapHeight: 1000,
   activeViewBox: "0 0 1000 1000",
   isDragging: false, dragStartX: 0, dragStartY: 0
@@ -312,6 +313,7 @@ function savePrefs() {
   localStorage.setItem("tq_active_key_spawns_" + gm, JSON.stringify([...state.activeKeySpawns]));
   localStorage.setItem("tq_tracked_keys", JSON.stringify([...state.trackedKeys.entries()]));
   localStorage.setItem("tq_sidebar_collapsed_quests", JSON.stringify([...state.collapsedSidebarQuests]));
+  localStorage.setItem("tq_collapsed_sidebar_sections", JSON.stringify([...state.collapsedSidebarSections]));
   localStorage.setItem("tq_pack_collapsed", JSON.stringify([...state.packCollapsedGroups]));
   localStorage.setItem("tq_filters", JSON.stringify(getFilterState()));
 }
@@ -2579,6 +2581,7 @@ function setupEvents() {
       ensureLiveSyncSettingsUI();
       updateLiveSyncStatusLabel(liveSyncState.found, liveSyncState.logsDir);
     }
+    if (typeof setupCollapsibleSidebarSections === "function") setupCollapsibleSidebarSections();
     savePrefs(); populateMapSelect(); loadMap(state.currentMapKey, true);
     updateRaidStatusPill();
   };
@@ -2671,6 +2674,54 @@ function setupEvents() {
     }
   });
   window.addEventListener("mouseup", () => { state.isDragging = false; });
+  setupCollapsibleSidebarSections();
+}
+
+function setupCollapsibleSidebarSections() {
+  if (!els.sidebar) return;
+  const isDe = state.lang === "de";
+  const sections = [...els.sidebar.querySelectorAll(".sidebar-section")];
+  sections.forEach((sec, idx) => {
+    if (sec.querySelector("#questList")) return;
+    const secKey = sec.id || ("sidebar_sec_" + idx);
+    let hdr = sec.querySelector(".section-header");
+    if (!hdr) {
+      hdr = document.createElement("div");
+      hdr.className = "section-header";
+      hdr.innerHTML = '<span>' + (isDe ? 'Karte &amp; Modus' : 'Map &amp; Mode') + '</span>';
+      sec.insertBefore(hdr, sec.firstChild);
+    } else if (idx === 0) {
+      const lbl = hdr.querySelector("span");
+      if (lbl) lbl.textContent = isDe ? "Karte & Modus" : "Map & Mode";
+    }
+    hdr.style.cursor = "pointer";
+    hdr.style.userSelect = "none";
+
+    let arrow = hdr.querySelector(".sec-collapse-arrow");
+    if (!arrow) {
+      arrow = document.createElement("span");
+      arrow.className = "sec-collapse-arrow";
+      arrow.style.cssText = "margin-left:auto;font-size:0.78rem;opacity:0.85;";
+      hdr.appendChild(arrow);
+    }
+
+    const applyState = () => {
+      const collapsed = state.collapsedSidebarSections.has(secKey);
+      arrow.textContent = collapsed ? "▸" : "▾";
+      for (const child of sec.children) {
+        if (child === hdr) continue;
+        child.style.display = collapsed ? "none" : "";
+      }
+    };
+
+    hdr.onclick = () => {
+      if (state.collapsedSidebarSections.has(secKey)) state.collapsedSidebarSections.delete(secKey);
+      else state.collapsedSidebarSections.add(secKey);
+      applyState();
+      savePrefs();
+    };
+    applyState();
+  });
 }
 
 init();
@@ -2720,6 +2771,7 @@ function buildBackupPayload() {
     completedObjectives: [...state.completedObjectives],
     activeKeySpawns: [...state.activeKeySpawns], trackedKeys: [...state.trackedKeys.entries()],
     collapsedSidebarQuests: [...state.collapsedSidebarQuests],
+    collapsedSidebarSections: [...state.collapsedSidebarSections],
     packCollapsedGroups: [...state.packCollapsedGroups],
     filters: getFilterState()
   };
@@ -2782,7 +2834,9 @@ async function applyBackupObject(data, silent = false) {
   if (Array.isArray(data.activeKeySpawns)) state.activeKeySpawns = new Set(data.activeKeySpawns);
   if (Array.isArray(data.trackedKeys)) state.trackedKeys = new Map(data.trackedKeys);
   if (Array.isArray(data.collapsedSidebarQuests)) state.collapsedSidebarQuests = new Set(data.collapsedSidebarQuests);
+  if (Array.isArray(data.collapsedSidebarSections)) state.collapsedSidebarSections = new Set(data.collapsedSidebarSections);
   if (Array.isArray(data.packCollapsedGroups)) state.packCollapsedGroups = new Set(data.packCollapsedGroups);
+  if (typeof setupCollapsibleSidebarSections === "function") setupCollapsibleSidebarSections();
   applyFilterState(data.filters);
   els.langToggle.textContent = state.lang.toUpperCase();
   els.factionSelect.value = state.faction;
