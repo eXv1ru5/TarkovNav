@@ -3354,19 +3354,6 @@ async function pollTarkovLiveSync(forceApply = false) {
       }
     }
 
-    if (liveSyncState.gpsEnabled && data.gps && data.gps.id && data.gps.id !== liveSyncState.lastGpsId) {
-      liveSyncState.lastGpsId = data.gps.id;
-      liveSyncState.currentGps = data.gps;
-      if (data.gps.floor && state.currentFloor !== "ALL" && !isOnCurrentFloor(data.gps.floor)) {
-        const mObj = state.maps[state.currentMapKey];
-        const defFl = mObj?.defaultFloor || "Ground_Level";
-        const tgtFl = (data.gps.floor === "Ground_Level" || data.gps.floor === "Ground_Floor") ? defFl : data.gps.floor;
-        if ((mObj?.floors || new Array()).includes(tgtFl) || tgtFl === defFl) selectFloor(tgtFl);
-      }
-      if (liveSyncState.gpsAutoCenter || liveSyncState.gpsAutoZoom) centerOnGpsPoint(data.gps);
-      changed = true;
-    }
-
     const isFirstSync = !liveSyncState._didInitialSync;
     liveSyncState._didInitialSync = true;
     const isNewRaid = Boolean(data.raidSeq && data.raidSeq !== liveSyncState.lastRaidSeq);
@@ -3384,7 +3371,26 @@ async function pollTarkovLiveSync(forceApply = false) {
     }
 
     if (isNewRaid && (!isFirstSync || nowInRaid) && liveSyncState.autoMap && data.lastMap && state.maps[data.lastMap] && state.currentMapKey !== data.lastMap) {
-      savePrefs(); await loadMap(data.lastMap); return;
+      liveSyncState.currentGps = null;
+      savePrefs();
+      await loadMap(data.lastMap);
+      changed = false;
+    }
+
+    if (liveSyncState.gpsEnabled && data.gps && data.gps.id && (data.gps.id !== liveSyncState.lastGpsId || !liveSyncState.currentGps)) {
+      const gpsObj = (data.gps.mapKey === state.currentMapKey) ? data.gps : null;
+      if (gpsObj) {
+        liveSyncState.lastGpsId = gpsObj.id;
+        liveSyncState.currentGps = gpsObj;
+        if (gpsObj.floor && state.currentFloor !== "ALL" && !isOnCurrentFloor(gpsObj.floor)) {
+          const mObj = state.maps[state.currentMapKey];
+          const defFl = mObj?.defaultFloor || "Ground_Level";
+          const tgtFl = (gpsObj.floor === "Ground_Level" || gpsObj.floor === "Ground_Floor") ? defFl : gpsObj.floor;
+          if ((mObj?.floors || new Array()).includes(tgtFl) || tgtFl === defFl) selectFloor(tgtFl);
+        }
+        if (liveSyncState.gpsAutoCenter || liveSyncState.gpsAutoZoom) centerOnGpsPoint(gpsObj);
+        changed = true;
+      }
     }
 
     if (changed) { savePrefs(); renderQuestList(); renderPacklist(); renderMarkers(); }
