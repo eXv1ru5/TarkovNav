@@ -372,9 +372,9 @@ def parse_push_notifications(text, started_set, completed_set, raid_info, zones_
             lm = RAID_LOC_RE.search(blk)
             if lm and MAP_CODE_TO_KEY.get(lm.group(1).lower()):
                 _set_raid_map(raid_info, MAP_CODE_TO_KEY[lm.group(1).lower()], ts_str)
-            raid_info["inRaid"], raid_info["raidStartTs"] = True, ts_str
+            raid_info["inRaid"], raid_info["raidStartTs"], raid_info["stateTs"] = True, ts_str, ts_str
         elif '"type": "usermatchover"' in blow or '"type": "groupmatchraidnotready"' in blow:
-            raid_info["inRaid"], raid_info["raidStartTs"] = False, ""
+            raid_info["inRaid"], raid_info["raidStartTs"], raid_info["stateTs"] = False, "", ts_str
 
 def parse_application_session(text, raid_info):
     for line in text.splitlines():
@@ -390,10 +390,18 @@ def parse_application_session(text, raid_info):
                 _set_raid_map(raid_info, MAP_CODE_TO_KEY[sm.group(1).lower()], ts_str)
                 raid_info["raidSeq"] += 1
         elif "gamestarted:" in low or "locationloaded:" in low:
-            raid_info["inRaid"] = True
-            if ts_str: raid_info["raidStartTs"] = ts_str
+            prev_ts = raid_info.get("stateTs") or ""
+            if not prev_ts or not ts_str or ts_str > prev_ts:
+                raid_info["inRaid"] = True
+                if ts_str:
+                    raid_info["raidStartTs"] = ts_str
+                    raid_info["stateTs"] = ts_str
         elif any(k in low for k in ("local game matching cancelled", "completeselectedprofile", "disposing beclient")):
-            raid_info["inRaid"], raid_info["raidStartTs"] = False, ""
+            prev_ts = raid_info.get("stateTs") or ""
+            if not prev_ts or not ts_str or ts_str >= prev_ts:
+                raid_info["inRaid"], raid_info["raidStartTs"] = False, ""
+                if ts_str:
+                    raid_info["stateTs"] = ts_str
 
 def parse_output_logs(text, zones_set, raid_info=None):
     saw_insurance = False
@@ -551,7 +559,15 @@ def scan_eft_logs(logs_dir, is_custom=False, write_debug=False, active_map_hint=
 
     gps_map = active_map_hint or raid_info["lastMap"] or ""
     if gps_map:
-        result["gps"] = scan_latest_screenshot(gps_map, delete_after=delete_screenshots)
+        gps_res = scan_latest_screenshot(gps_map, delete_after=delete_screenshots)
+        if gps_res and raid_info.get("inRaid") and raid_info.get("raidStartTs"):
+            try:
+                r_start = datetime.strptime(raid_info["raidStartTs"], "%Y-%m-%d %H:%M:%S").timestamp()
+                if gps_res["ts"] + 2.0 < r_start:
+                    gps_res = None
+            except Exception:
+                pass
+        result["gps"] = gps_res
 
     state_sig = (result["inRaid"], result["lastMap"], result["lastFaction"], len(started_set), len(completed_set), len(zones_set))
     if write_debug or _LAST_LOGGED_STATE.get("sig") != state_sig:

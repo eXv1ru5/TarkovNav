@@ -2494,7 +2494,11 @@ function renderMarkers() {
     const gPy = useSat && gps.sat_py !== null ? gps.sat_py : gps.py;
     const gAng = useSat && gps.angleSat !== null ? gps.angleSat : (gps.angleAbs || 0);
     if (gPx !== null && gPy !== null && !isNaN(gPx) && !isNaN(gPy)) {
-      const gpsSvg = '<svg viewBox="0 0 32 32" width="28" height="28" style="transform:rotate(' + gAng + 'deg);filter:drop-shadow(0 0 7px #ef4444);"><circle cx="16" cy="16" r="13" fill="rgba(239,68,68,0.18)" stroke="#ef4444" stroke-width="1.5"/><polygon points="16,3 25,25 16,20 7,25" fill="#ef4444" stroke="#ffffff" stroke-width="1.8"/></svg>';
+      const isPinging = gps.pingUntil && Date.now() < gps.pingUntil;
+      const pingRing = isPinging
+        ? '<circle cx="16" cy="16" r="12" fill="none" stroke="#ef4444" stroke-width="2"><animate attributeName="r" from="10" to="34" dur="0.9s" repeatCount="4"/><animate attributeName="opacity" from="0.95" to="0" dur="0.9s" repeatCount="4"/></circle>'
+        : '';
+      const gpsSvg = '<svg viewBox="-20 -20 72 72" width="38" height="38" style="overflow:visible;filter:drop-shadow(0 0 8px #ef4444);">' + pingRing + '<g transform="rotate(' + gAng + ' 16 16)"><circle cx="16" cy="16" r="13" fill="rgba(239,68,68,0.22)" stroke="#ef4444" stroke-width="1.6"/><polygon points="16,3 25,25 16,20 7,25" fill="#ef4444" stroke="#ffffff" stroke-width="1.8"/></g></svg>';
       const gpsBody = (isDe ? "3D-Koordinaten: " : "3D Coordinates: ") + "X=" + gps.x + ", Y=" + gps.y + ", Z=" + gps.z + (gps.floor ? (isDe ? "\nStockwerk: " : "\nFloor: ") + formatFloorName(gps.floor) : "");
       addPin({ px: gPx, py: gPy, sat_px: gPx, sat_py: gPy }, "#38bdf8", isDe ? "🧭 Du" : "🧭 You", true, () => {
         showDetails("Live-GPS (Screenshot)", isDe ? "Deine Position" : "Your Position", gpsBody);
@@ -3459,11 +3463,11 @@ async function pollTarkovLiveSync(forceApply = false) {
       changed = false;
     }
 
-    if (liveSyncState.gpsEnabled && data.gps && data.gps.id && (data.gps.id !== liveSyncState.lastGpsId || !liveSyncState.currentGps)) {
+    if (liveSyncState.gpsEnabled && data.gps && data.gps.id && data.gps.id !== liveSyncState.lastGpsId) {
       const gpsObj = (data.gps.mapKey === state.currentMapKey) ? data.gps : null;
       if (gpsObj) {
         liveSyncState.lastGpsId = gpsObj.id;
-        liveSyncState.currentGps = gpsObj;
+        liveSyncState.currentGps = { ...gpsObj, pingUntil: Date.now() + 3600 };
         if (gpsObj.floor && state.currentFloor !== "ALL" && !isOnCurrentFloor(gpsObj.floor)) {
           const mObj = state.maps[state.currentMapKey];
           const defFl = mObj?.defaultFloor || "Ground_Level";
