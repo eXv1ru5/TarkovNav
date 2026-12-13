@@ -1,3 +1,4 @@
+import atexit
 import os
 import re
 import glob
@@ -559,23 +560,41 @@ def scan_eft_logs(logs_dir, is_custom=False, write_debug=False, active_map_hint=
     return result
 
 STATE_FILE = os.path.join(BACKUP_DIR, "TarkovNav_State.json")
+_STATE_DIRTY_SINCE_SNAPSHOT = False
 
-def save_server_backup(payload, is_auto=False):
+def save_server_backup(payload, is_auto=False, create_snapshot=True):
+    global _STATE_DIRTY_SINCE_SNAPSHOT
     os.makedirs(BACKUP_DIR, exist_ok=True)
     with open(STATE_FILE, "w", encoding="utf-8") as sf:
         json.dump(payload, sf, ensure_ascii=False, indent=2)
+
+    if is_auto and not create_snapshot:
+        _STATE_DIRTY_SINCE_SNAPSHOT = True
+        return STATE_FILE
+
     ts = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     fname = f"{'AutoBackup_' if is_auto else 'TarkovNav_Backup_'}{ts}.json"
     fpath = os.path.join(BACKUP_DIR, fname)
     with open(fpath, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
+    _STATE_DIRTY_SINCE_SNAPSHOT = False
+
     if is_auto:
-        for old_f in sorted(glob.glob(os.path.join(BACKUP_DIR, "AutoBackup_*.json")), key=os.path.getmtime)[:-25]:
+        for old_f in sorted(glob.glob(os.path.join(BACKUP_DIR, "AutoBackup_*.json")), key=os.path.getmtime)[:-15]:
             try: os.remove(old_f)
             except Exception: pass
-    if not is_auto:
-        write_live_log(f"Backup saved: Backups/{fname}")
+    write_live_log(f"Backup saved: Backups/{fname}")
     return fpath
+
+def _backup_on_exit():
+    if _STATE_DIRTY_SINCE_SNAPSHOT and os.path.exists(STATE_FILE):
+        try:
+            payload = json.load(open(STATE_FILE, "r", encoding="utf-8"))
+            save_server_backup(payload, is_auto=True, create_snapshot=True)
+        except Exception:
+            pass
+
+atexit.register(_backup_on_exit)
 
 def get_latest_server_backup():
     if os.path.exists(STATE_FILE):
@@ -633,7 +652,9 @@ class TarkovQuestieHandler(SimpleHTTPRequestHandler):
                 scan_eft_logs(logs_dir, is_custom, write_debug=True)
                 self._send_json({"ok": True, "found": bool(logs_dir), "logsDir": logs_dir, "isCustom": is_custom, "screenshotsDir": ss_dir}); return
             if self.path.startswith("/api/backup/save"):
-                saved_path = save_server_backup(data.get("payload") or data, is_auto=bool(data.get("auto") or data.get("isAuto")))
+                is_auto_flag = bool(data.get("auto") or data.get("isAuto"))
+                snap_flag = bool(data.get("snapshot", not is_auto_flag))
+                saved_path = save_server_backup(data.get("payload") or data, is_auto=is_auto_flag, create_snapshot=snap_flag)
                 self._send_json({"ok": True, "path": saved_path, "fileName": os.path.basename(saved_path)}); return
         except Exception as e:
             write_live_log(f"API-Fehler ({self.path}): {e}")

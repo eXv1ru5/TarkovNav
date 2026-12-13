@@ -2908,16 +2908,33 @@ function buildBackupPayload() {
 
 let autoBackupTimer = null;
 let _initialBackupLoadDone = false;
-function triggerServerAutoBackup() {
+let lastAutoSnapshotTs = Date.now();
+let hasUnsavedSnapshotChanges = false;
+
+function triggerServerAutoBackup(forceSnapshot = false) {
   if (!state._stateReady) return;
+  if (liveSyncState.autoBackup) hasUnsavedSnapshotChanges = true;
   clearTimeout(autoBackupTimer);
   autoBackupTimer = setTimeout(() => {
+    const due30Min = (Date.now() - lastAutoSnapshotTs) >= 30 * 60 * 1000;
+    const makeSnap = Boolean(liveSyncState.autoBackup && (forceSnapshot || due30Min));
+    if (makeSnap) {
+      lastAutoSnapshotTs = Date.now();
+      hasUnsavedSnapshotChanges = false;
+    }
     fetch("/api/backup/save", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ auto: true, payload: buildBackupPayload() })
+      body: JSON.stringify({ auto: true, snapshot: makeSnap, payload: buildBackupPayload() })
     }).catch(() => {});
-  }, 600);
+  }, forceSnapshot ? 50 : 600);
 }
+
+window.addEventListener("pagehide", () => {
+  if (!state._stateReady || !liveSyncState.autoBackup || !hasUnsavedSnapshotChanges) return;
+  hasUnsavedSnapshotChanges = false;
+  const body = JSON.stringify({ auto: true, snapshot: true, payload: buildBackupPayload() });
+  navigator.sendBeacon("/api/backup/save", new Blob([body], { type: "application/json" }));
+});
 
 const origSavePrefsForBackup = savePrefs;
 savePrefs = function() { origSavePrefsForBackup(); triggerServerAutoBackup(); };
