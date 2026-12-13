@@ -253,12 +253,15 @@ function getTextObjKey(mapKey, obj, idx = null) {
 
 function isObjDone(mapKey, obj, idx) {
   const uid = obj._uid || getObjUid(mapKey, obj, idx);
-  const stepIdx = obj._origIdx !== undefined ? obj._origIdx : idx;
-  const tKey = getTextObjKey(mapKey, obj, stepIdx);
+  const mk = obj._origMapKey || mapKey;
+  const ix = obj._origIdx !== undefined ? obj._origIdx : idx;
+  const legacyUid = mk + "::" + obj.taskId + "::" + (obj.objectiveId || ix) + "::" + Math.round(obj.px || 0) + "_" + Math.round(obj.py || 0);
+  const tKey = getTextObjKey(mapKey, obj, ix);
   const tKeyPlain = getTextObjKey(mapKey, obj, null);
   const gKey = getGlobalTextObjKey(obj);
   const isWikiStep = String(obj.taskId || "").startsWith("wiki_") || mapKey === "story-chapters";
   return state.completedObjectives.has(uid)
+    || state.completedObjectives.has(legacyUid)
     || (!isWikiStep && state.completedObjectives.has(getStableObjKey(mapKey, obj)))
     || (tKey && state.completedObjectives.has(tKey))
     || (tKeyPlain && state.completedObjectives.has(tKeyPlain))
@@ -672,7 +675,48 @@ function updateStyleButtonLabel() {
 }
 
 async function init() {
+  let serverBackupData = null;
+  for (let attempt = 0; attempt < 15; attempt++) {
+    try {
+      const bResp = await fetch("/api/backup/latest", { cache: "no-store" });
+      if (bResp.ok) {
+        const bJson = await bResp.json();
+        if (bJson?.found && bJson.data) serverBackupData = bJson.data;
+        break;
+      }
+    } catch (e) {}
+    await new Promise(r => setTimeout(r, 400));
+  }
+  if (serverBackupData) {
+    if (serverBackupData.gameMode) state.gameMode = serverBackupData.gameMode;
+    if (serverBackupData.lang) state.lang = serverBackupData.lang;
+    if (serverBackupData.faction) state.faction = serverBackupData.faction;
+    if (serverBackupData.mapStyle) state.mapStyle = serverBackupData.mapStyle;
+    if (serverBackupData.satZoom) state.satZoom = serverBackupData.satZoom;
+    if (serverBackupData.itemIconSize) state.itemIconSize = serverBackupData.itemIconSize;
+    if (serverBackupData.uiTheme) state.uiTheme = serverBackupData.uiTheme;
+    if (serverBackupData.customAccent) state.customAccent = serverBackupData.customAccent;
+    if (serverBackupData.currentMapKey) state.currentMapKey = serverBackupData.currentMapKey;
+    if (Array.isArray(serverBackupData.hiddenMaps)) state.hiddenMaps = new Set(serverBackupData.hiddenMaps);
+    if (Array.isArray(serverBackupData.trackedKeys)) state.trackedKeys = new Map(serverBackupData.trackedKeys);
+    if (Array.isArray(serverBackupData.collapsedSidebarQuests)) state.collapsedSidebarQuests = new Set(serverBackupData.collapsedSidebarQuests);
+    if (Array.isArray(serverBackupData.packCollapsedGroups)) state.packCollapsedGroups = new Set(serverBackupData.packCollapsedGroups);
+    if (serverBackupData.liveSync && typeof serverBackupData.liveSync === "object") {
+      Object.assign(liveSyncState, serverBackupData.liveSync);
+    }
+    const modeData = serverBackupData[state.gameMode] || serverBackupData.modes?.[state.gameMode] || serverBackupData;
+    if (Array.isArray(modeData.selectedQuests)) state.selectedQuests = new Set(modeData.selectedQuests);
+    if (Array.isArray(modeData.completedQuests)) state.completedQuests = new Set(modeData.completedQuests);
+    if (Array.isArray(modeData.completedObjectives)) state.completedObjectives = new Set(modeData.completedObjectives);
+    if (Array.isArray(modeData.activeKeySpawns)) state.activeKeySpawns = new Set(modeData.activeKeySpawns);
+    state._serverModes = {
+      pve: serverBackupData.pve || serverBackupData.modes?.pve || null,
+      pvp: serverBackupData.pvp || serverBackupData.modes?.pvp || null
+    };
+  }
+  state._stateReady = true;
   applyUiTheme();
+
   let loadedMaps = null;
   for (let attempt = 0; attempt < 15; attempt++) {
     try {
@@ -697,7 +741,11 @@ async function init() {
       }
     });
   }
-  try { applyFilterState(JSON.parse(localStorage.getItem("tq_filters") || "null")); } catch (e) {}
+  if (serverBackupData?.filters) {
+    applyFilterState(serverBackupData.filters);
+  } else {
+    try { applyFilterState(JSON.parse(localStorage.getItem("tq_filters") || "null")); } catch (e) {}
+  }
   if (els.gameModeToggle) els.gameModeToggle.textContent = state.gameMode.toUpperCase();
   els.langToggle.textContent = state.lang.toUpperCase();
   els.factionSelect.value = state.faction;
@@ -2629,11 +2677,26 @@ function setupEvents() {
   };
   if (els.gameModeToggle) {
     els.gameModeToggle.onclick = async () => {
+      state._serverModes = state._serverModes || {};
+      state._serverModes[state.gameMode] = {
+        selectedQuests: [...state.selectedQuests],
+        completedQuests: [...state.completedQuests],
+        completedObjectives: [...state.completedObjectives],
+        activeKeySpawns: [...state.activeKeySpawns]
+      };
       savePrefs();
       state.gameMode = state.gameMode === "pve" ? "pvp" : "pve";
       localStorage.setItem("tq_game_mode", state.gameMode);
       els.gameModeToggle.textContent = state.gameMode.toUpperCase();
-      loadQuestProgressForMode(state.gameMode);
+      const savedMode = state._serverModes[state.gameMode];
+      if (savedMode) {
+        state.selectedQuests = new Set(savedMode.selectedQuests || []);
+        state.completedQuests = new Set(savedMode.completedQuests || []);
+        state.completedObjectives = new Set(savedMode.completedObjectives || []);
+        state.activeKeySpawns = new Set(savedMode.activeKeySpawns || []);
+      } else {
+        loadQuestProgressForMode(state.gameMode);
+      }
       try {
         state.maps = await (await fetch(getMasterDataUrl())).json();
         populateMapSelect();
@@ -2804,21 +2867,23 @@ const liveSyncState = {
 };
 
 function buildBackupPayload() {
-  origSavePrefsForBackup();
-  const readModeData = (m) => ({
-    selectedQuests: JSON.parse(localStorage.getItem("tq_selected_quests_" + m) || "[]"),
-    completedQuests: JSON.parse(localStorage.getItem("tq_completed_quests_" + m) || "[]"),
-    completedObjectives: JSON.parse(localStorage.getItem("tq_completed_objectives_" + m) || "[]"),
-    activeKeySpawns: JSON.parse(localStorage.getItem("tq_active_key_spawns_" + m) || "[]")
-  });
+  const gm = state.gameMode === "pvp" ? "pvp" : "pve";
+  state._serverModes = state._serverModes || {};
+  state._serverModes[gm] = {
+    selectedQuests: [...state.selectedQuests],
+    completedQuests: [...state.completedQuests],
+    completedObjectives: [...state.completedObjectives],
+    activeKeySpawns: [...state.activeKeySpawns]
+  };
+  const emptyMode = { selectedQuests: [], completedQuests: [], completedObjectives: [], activeKeySpawns: [] };
   return {
     version: 5, exportedAt: new Date().toISOString(),
-    gameMode: state.gameMode,
+    gameMode: gm,
     lang: state.lang, faction: state.faction, mapStyle: state.mapStyle, satZoom: state.satZoom,
     itemIconSize: state.itemIconSize, uiTheme: state.uiTheme, customAccent: state.customAccent,
     hiddenMaps: [...state.hiddenMaps], currentMapKey: state.currentMapKey,
-    pve: readModeData("pve"),
-    pvp: readModeData("pvp"),
+    pve: state._serverModes.pve || emptyMode,
+    pvp: state._serverModes.pvp || emptyMode,
     selectedQuests: [...state.selectedQuests], completedQuests: [...state.completedQuests],
     completedObjectives: [...state.completedObjectives],
     activeKeySpawns: [...state.activeKeySpawns], trackedKeys: [...state.trackedKeys.entries()],
@@ -2844,14 +2909,14 @@ function buildBackupPayload() {
 let autoBackupTimer = null;
 let _initialBackupLoadDone = false;
 function triggerServerAutoBackup() {
-  if (!liveSyncState.autoBackup || !_initialBackupLoadDone) return;
+  if (!state._stateReady) return;
   clearTimeout(autoBackupTimer);
   autoBackupTimer = setTimeout(() => {
     fetch("/api/backup/save", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ auto: true, payload: buildBackupPayload() })
     }).catch(() => {});
-  }, 1500);
+  }, 600);
 }
 
 const origSavePrefsForBackup = savePrefs;
@@ -3399,7 +3464,6 @@ async function pollTarkovLiveSync(forceApply = false) {
 
 setTimeout(async () => {
   ensureLiveSyncSettingsUI();
-  await tryAutoLoadLatestBackup();
   _initialBackupLoadDone = true;
   await pollTarkovLiveSync(false);
 }, 1200);

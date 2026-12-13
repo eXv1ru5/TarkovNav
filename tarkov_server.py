@@ -558,21 +558,31 @@ def scan_eft_logs(logs_dir, is_custom=False, write_debug=False, active_map_hint=
         write_live_log(f"Sync-Update ({active_pid}) -> inRaid={result['inRaid']} | Map={result['lastMap']} | Side={result['lastFaction']} | Active={len(started_set)} | Completed={len(completed_set)} | Markers={len(zones_set)}")
     return result
 
+STATE_FILE = os.path.join(BACKUP_DIR, "TarkovNav_State.json")
+
 def save_server_backup(payload, is_auto=False):
     os.makedirs(BACKUP_DIR, exist_ok=True)
+    with open(STATE_FILE, "w", encoding="utf-8") as sf:
+        json.dump(payload, sf, ensure_ascii=False, indent=2)
     ts = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     fname = f"{'AutoBackup_' if is_auto else 'TarkovNav_Backup_'}{ts}.json"
     fpath = os.path.join(BACKUP_DIR, fname)
     with open(fpath, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
     if is_auto:
-        for old_f in sorted(glob.glob(os.path.join(BACKUP_DIR, "AutoBackup_*.json")), key=os.path.getmtime)[:-15]:
+        for old_f in sorted(glob.glob(os.path.join(BACKUP_DIR, "AutoBackup_*.json")), key=os.path.getmtime)[:-25]:
             try: os.remove(old_f)
             except Exception: pass
-    write_live_log(f"Backup saved: Backups/{fname}")
+    if not is_auto:
+        write_live_log(f"Backup saved: Backups/{fname}")
     return fpath
 
 def get_latest_server_backup():
+    if os.path.exists(STATE_FILE):
+        try:
+            return "TarkovNav_State.json", json.load(open(STATE_FILE, encoding="utf-8"))
+        except Exception:
+            pass
     if not os.path.isdir(BACKUP_DIR): return None, None
     files = sorted(glob.glob(os.path.join(BACKUP_DIR, "*.json")), key=os.path.getmtime)
     return (os.path.basename(files[-1]), json.load(open(files[-1], encoding="utf-8"))) if files else (None, None)
