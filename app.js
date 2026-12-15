@@ -922,12 +922,14 @@ async function loadMap(mapKey, skipReset = false) {
 function applyFloorToSvg(mapObj) {
   const baseLayer = document.getElementById("baseSvgLayer");
   if (!baseLayer) return;
+  const LAB_SVG_IDS = { First_Level: "Ground_Level", Technical_Level: "Technical" };
+  const resolveSvgId = (fl) => (state.currentMapKey === "the-lab" && LAB_SVG_IDS[fl]) ? LAB_SVG_IDS[fl] : fl;
   const allFloors = new Set(mapObj.floors || []);
   if (mapObj.defaultFloor) allFloors.add(mapObj.defaultFloor);
-  const exclusiveMap = (state.currentMapKey === "icebreaker");
+  const exclusiveMap = (state.currentMapKey === "icebreaker" || state.currentMapKey === "the-lab");
   const isUnderground = (state.currentMapKey !== "the-lab") && /basement|bunker|underground|tunnel|parking|technical|sub/i.test(state.currentFloor);
   for (const fl of allFloors) {
-    const el = baseLayer.querySelector('[id="' + fl + '"]');
+    const el = baseLayer.querySelector('[id="' + resolveSvgId(fl) + '"]');
     if (!el) continue;
     if (state.currentFloor === "ALL" || fl === state.currentFloor) {
       el.style.display = ""; el.style.opacity = "1";
