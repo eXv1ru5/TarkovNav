@@ -172,13 +172,82 @@ def _fit_affine_2d(pts):
     cy = solve([sum(p[0]*p[3] for p in pts), sum(p[1]*p[3] for p in pts), sum(p[3] for p in pts)])
     return (cx, cy) if (cx and cy) else None
 
+CALIB_FILE = os.path.join(BASE_DIR, "Tarkov_Map_Daten", "tarkov_dev_maps_calib.json")
+
+def _tarkov_dev_project(x, z, cfg, viewbox_str, is_sat=False):
+    rot = float(cfg.get("coordinateRotation") or 0)
+    rad = math.radians(rot)
+    rx = x * math.cos(rad) - z * math.sin(rad)
+    rz = x * math.sin(rad) + z * math.cos(rad)
+
+    tr = cfg.get("transform") or [1.0, 0.0, 1.0, 0.0]
+    lx = rx * tr[0] + tr[1]
+    ly = rz * (-tr[2]) + tr[3]
+
+    if is_sat:
+        sat_py = -ly if cfg.get("key") == "icebreaker" else ly
+        return lx, sat_py
+
+    if rot == 270:
+        return lx, ly
+    if cfg.get("key") == "icebreaker":
+        return lx, -ly
+
+    b = cfg.get("svgBounds") or cfg.get("bounds")
+    if not b or len(b) < 2:
+        return None, None
+    bx1, bz1 = float(b[0][0]), float(b[0][1])
+    bx2, bz2 = float(b[1][0]), float(b[1][1])
+    lbx1 = (bx1 * math.cos(rad) - bz1 * math.sin(rad)) * tr[0] + tr[1]
+    lby1 = (bx1 * math.sin(rad) + bz1 * math.cos(rad)) * (-tr[2]) + tr[3]
+    lbx2 = (bx2 * math.cos(rad) - bz2 * math.sin(rad)) * tr[0] + tr[1]
+    lby2 = (bx2 * math.sin(rad) + bz2 * math.cos(rad)) * (-tr[2]) + tr[3]
+    if abs(lbx2 - lbx1) < 1e-9 or abs(lby2 - lby1) < 1e-9:
+        return None, None
+
+    norm_x = (lx - lbx1) / (lbx2 - lbx1)
+    norm_y = (ly - lby1) / (lby2 - lby1)
+    if int(rot) == 90:
+        norm_x = 1.0 - norm_x
+
+    vb = [float(v) for v in re.split(r'[\s,]+', (viewbox_str or "0 0 1000 1000").strip()) if v]
+    vb_x = vb[0] if len(vb) > 0 else 0.0
+    vb_y = vb[1] if len(vb) > 1 else 0.0
+    vb_w = vb[2] if len(vb) > 2 else 1000.0
+    vb_h = vb[3] if len(vb) > 3 else 1000.0
+
+    bounds_w = abs(lbx2 - lbx1)
+    bounds_h = abs(lby2 - lby1)
+    if bounds_w > 0 and bounds_h > 0 and vb_w > 0 and vb_h > 0:
+        scale_fit = min(bounds_w / vb_w, bounds_h / vb_h)
+        drawn_w = vb_w * scale_fit
+        drawn_h = vb_h * scale_fit
+        pad_x = (bounds_w - drawn_w) * 0.5
+        pad_y = (bounds_h - drawn_h) * 0.5
+        px = vb_x + ((norm_x * bounds_w - pad_x) / drawn_w) * vb_w
+        py = vb_y + ((norm_y * bounds_h - pad_y) / drawn_h) * vb_h
+    else:
+        px = vb_x + norm_x * vb_w
+        py = vb_y + norm_y * vb_h
+    return px, py
+
 def init_gps_calibration():
     if not os.path.exists(DATA_FILE):
         return
     try:
         maps = json.load(open(DATA_FILE, encoding="utf-8"))
+        calib_raw = json.load(open(CALIB_FILE, encoding="utf-8")) if os.path.exists(CALIB_FILE) else []
+        calib_by_norm = {}
+        for entry in calib_raw:
+            nn = entry.get("normalizedName")
+            if not nn:
+                continue
+            inter = next((m for m in (entry.get("maps") or []) if m.get("projection") == "interactive"), None)
+            if inter:
+                calib_by_norm[nn] = inter
+
         for mkey, mobj in maps.items():
-            if mkey in ("no-map", "terminal", "icebreaker") or not isinstance(mobj, dict):
+            if mkey in ("no-map", "story-chapters") or not isinstance(mobj, dict):
                 continue
             pts_abs, pts_sat, floor_ys = [], [], {}
             for b in mobj.get("bosses") or []:
@@ -217,8 +286,16 @@ def init_gps_calibration():
             aff_abs = _fit_affine_2d(pts_abs)
             aff_sat = _fit_affine_2d(pts_sat)
             floor_avg = {fl: sum(ys)/len(ys) for fl, ys in floor_ys.items() if ys}
-            if aff_abs or aff_sat:
-                _GPS_CALIBRATION[mkey] = {"abs": aff_abs, "sat": aff_sat, "floors": floor_avg}
+            dev_cfg = calib_by_norm.get(mkey)
+            if aff_abs or aff_sat or dev_cfg:
+                _GPS_CALIBRATION[mkey] = {
+                    "abs": aff_abs,
+                    "sat": aff_sat,
+                    "floors": floor_avg,
+                    "devCfg": dev_cfg,
+                    "viewBox": mobj.get("viewBox") or "0 0 1000 1000",
+                    "satViewBox": mobj.get("satViewBox") or "0 0 1000 1000",
+                }
     except Exception as e:
         write_live_log(f"GPS calibration warning: {e}")
 
@@ -243,7 +320,7 @@ def scan_latest_screenshot(map_key, delete_after=False):
                         latest = entry.path
     except Exception:
         return None
-    if not latest or (time.time() - latest_mtime) > 900:
+    if not latest or (time.time() - latest_mtime) > 3600:
         return None
     bname = os.path.basename(latest)
     m = SCREENSHOT_GPS_RE.search(bname)
@@ -258,21 +335,52 @@ def scan_latest_screenshot(map_key, delete_after=False):
     if not cal:
         return None
 
-    def project(aff):
-        if not aff:
-            return None, None, None
-        cx, cy = aff
-        px = cx[0]*x + cx[1]*z + cx[2]
-        py = cy[0]*x + cy[1]*z + cy[2]
-        dpx = cx[0]*fx + cx[1]*fz
-        dpy = cy[0]*fx + cy[1]*fz
-        ang = math.degrees(math.atan2(dpy, dpx)) + 90.0
-        return round(px, 2), round(py, 2), round(ang, 1)
+    def project(aff, vb_str, is_sat=False):
+        if aff:
+            cx, cy = aff
+            px = cx[0]*x + cx[1]*z + cx[2]
+            py = cy[0]*x + cy[1]*z + cy[2]
+            dpx = cx[0]*fx + cx[1]*fz
+            dpy = cy[0]*fx + cy[1]*fz
+            ang = math.degrees(math.atan2(dpy, dpx)) + 90.0
+            return round(px, 2), round(py, 2), round(ang, 1)
+        dev_cfg = cal.get("devCfg")
+        if dev_cfg and vb_str:
+            px, py = _tarkov_dev_project(x, z, dev_cfg, vb_str, is_sat=is_sat)
+            px2, py2 = _tarkov_dev_project(x + fx, z + fz, dev_cfg, vb_str, is_sat=is_sat)
+            if px is not None and py is not None and px2 is not None and py2 is not None:
+                ang = math.degrees(math.atan2(py2 - py, px2 - px)) + 90.0
+                return round(px, 2), round(py, 2), round(ang, 1)
+        return None, None, None
 
-    px, py, ang_abs = project(cal.get("abs"))
-    sat_px, sat_py, ang_sat = project(cal.get("sat"))
+    px, py, ang_abs = project(cal.get("abs"), cal.get("viewBox"), is_sat=False)
+    sat_px, sat_py, ang_sat = project(cal.get("sat"), cal.get("satViewBox"), is_sat=True)
     best_floor = None
-    if cal.get("floors"):
+    dev_cfg = cal.get("devCfg")
+    if dev_cfg:
+        if map_key == "the-lab":
+            best_floor = "Technical_Level" if y < -0.5 else ("First_Level" if y < 4.0 else "Second_Level")
+        else:
+            best_floor = dev_cfg.get("svgLayer") or "Ground_Level"
+            for layer in dev_cfg.get("layers") or []:
+                lname = (layer.get("svgLayer") or layer.get("name") or "").replace(" ", "_")
+                if not lname:
+                    continue
+                for ext in layer.get("extents") or []:
+                    hr = ext.get("height")
+                    if isinstance(hr, (list, tuple)) and len(hr) == 2 and float(hr[0]) <= y <= float(hr[1]):
+                        blist = ext.get("bounds") or []
+                        if not blist:
+                            best_floor = lname
+                            break
+                        for bbox in blist:
+                            if isinstance(bbox, (list, tuple)) and len(bbox) >= 2:
+                                bx1, bz1 = float(bbox[0][0]), float(bbox[0][1])
+                                bx2, bz2 = float(bbox[1][0]), float(bbox[1][1])
+                                if min(bx1, bx2) <= x <= max(bx1, bx2) and min(bz1, bz2) <= z <= max(bz1, bz2):
+                                    best_floor = lname
+                                    break
+    elif cal.get("floors"):
         best_floor = min(cal["floors"].items(), key=lambda kv: abs(kv[1] - y))[0]
 
     ts_val = latest_mtime
@@ -563,7 +671,7 @@ def scan_eft_logs(logs_dir, is_custom=False, write_debug=False, active_map_hint=
         if gps_res and raid_info.get("inRaid") and raid_info.get("raidStartTs"):
             try:
                 r_start = datetime.strptime(raid_info["raidStartTs"], "%Y-%m-%d %H:%M:%S").timestamp()
-                if gps_res["ts"] + 2.0 < r_start:
+                if gps_res["ts"] + 60.0 < r_start:
                     gps_res = None
             except Exception:
                 pass
