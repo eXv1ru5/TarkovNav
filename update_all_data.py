@@ -668,11 +668,39 @@ def enrich_no_map_and_images(master_data, session=None, mode="pve"):
         given = "Story Chapter" if is_story_ch else (q.get("Infobox", {}).get("Given by") or "Quest").strip()
         mapped_loc = WIKI_LOC_MAP.get(loc_raw.lower()) if not is_story_ch else None
         target_bucket = story_objs if is_story_ch else (master_data[mapped_loc]["questObjectives"] if mapped_loc and mapped_loc in master_data else objs)
+        WIKI_REAL_TASK_IDS = {
+            "honest review": "6aba40a15ef26da1360746b8",
+            "i'm something of a btr myself": "6aba7df2bb9829de330494c7",
+            "immunity (quest)": "665eec1f5e47a79f8605565a",
+            "pay the fare!": "665eec4a4dfc83b0ed0a9dca",
+            "preserve a valuable piece": "63913715f8e5dd32bf4e3aaa",
+            "make amends": "626bd75c71bd851e971b82a5",
+            "make amends - buyout": "626bd75e47ea7f506e5493c5",
+            "make amends - equipment": "63a9b229813bba58a50c9ee5",
+            "make amends - quarantine": "63a9b262651f82366611132e",
+            "make amends - security": "63a9b285a08088685c095838",
+            "make amends - software": "63a9b2a47a575b0e200a583a",
+            "make amends - sweep up": "63a9b2c1a08088685c09583c",
+            "to the light - getting acquainted": "625d6ff58f88076f9b117761",
+            "to the light - someone called?": "639135b8d07c367c6a00e101",
+            "to the light - trust but verify": "639135d69444fb141f4e6eea",
+            "to the light - false call": "639135f39444fb141f4e6eec",
+            "to the light - a time to gather stones": "639136108ba6894d155e77cf",
+            "to the light - a time to throw stones": "639136278ba6894d155e77d1",
+            "to the light - fallen bird": "639136469444fb141f4e6eee",
+            "to the light - dangerous ambitions": "639136658ba6894d155e77d3",
+            "to the light - clip their wings": "63913684d07c367c6a00e103",
+            "to the light - bite the dust": "639136a48ba6894d155e77d5",
+            "to the light - the other side": "639136c39444fb141f4e6ef0",
+            "new beginning (prestige 1)": "675c1cf4a757ddd00404f0a3",
+            "new beginning (prestige 2)": "675c1d18a757ddd00404f0a5",
+        }
+        real_tid = WIKI_REAL_TASK_IDS.get(qname.lower()) or ("wiki_" + qname.lower().replace(" ", "_"))
         wiki_url = "https" + ":" + f"//{FANDOM_HOST}/wiki/{qname.replace(' ', '_')}"
         for j, obj_txt in enumerate(q.get("Objectives") or [qname]):
             stable_oid = "wiki_" + hashlib.md5(f"{qname.strip().lower()}::{obj_txt.strip().lower()}".encode("utf-8")).hexdigest()[:12]
             target_bucket.append({
-                "taskId": "wiki_" + qname.lower().replace(" ", "_"), "objectiveId": stable_oid,
+                "taskId": real_tid, "objectiveId": stable_oid,
                 "taskName_en": qname, "taskName_de": qname, "description_en": obj_txt, "description_de": obj_txt,
                 "trader": {"id": tr_map.get(given.lower(), given), "name_en": given, "name_de": given},
                 "wikiGuide": q.get("Guide", ""), "wikiLink": wiki_url,
