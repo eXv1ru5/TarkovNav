@@ -1051,11 +1051,12 @@ function getUniqueMapQuests(mapObj) {
     }
     const qEntry = map.get(obj.taskId);
     const uid = getObjUid(state.currentMapKey, obj, idx);
-    const isBoardList = (state.currentMapKey === "story-chapters" || state.currentMapKey === "no-map");
+    const isStory = (state.currentMapKey === "story-chapters");
     const itemSig = [...(obj.requiredItems || []), ...(obj.handoverItems || []), ...(obj.neededKeys || [])].map(it => it?.id || "").filter(Boolean).sort().join(",");
-    const dedupKey = (obj.objectiveId || (obj.description_en || obj.description_de || "").trim().toLowerCase()) + "::" + itemSig + "::" + (obj.floor || "") + (isBoardList ? "::" + idx : "");
+    const mapSig = obj._origMapKey || state.currentMapKey;
+    const dedupKey = mapSig + "::" + (obj.objectiveId || (obj.description_en || obj.description_de || "").trim().toLowerCase()) + "::" + itemSig + "::" + (obj.floor || "") + (isStory ? "::" + idx : "");
 
-    if (!isBoardList && qEntry._seenObjKeys.has(dedupKey)) {
+    if (!isStory && qEntry._seenObjKeys.has(dedupKey)) {
       const existingObj = qEntry._seenObjKeys.get(dedupKey);
       existingObj._allUids.push(uid);
       if (!existingObj.wikiImages?.length && obj.wikiImages?.length) existingObj.wikiImages = obj.wikiImages;
@@ -2345,7 +2346,7 @@ function renderMarkers() {
           const targetO = qObj?.objectives[oIdx];
           if (qObj && targetO) {
             const allU = qObj.objectives.flatMap(x => x._allUids || [x._uid]);
-            toggleSingleObjective(tId, targetO._uid, allU, [targetO._uid], targetO, state.currentMapKey);
+            toggleSingleObjective(tId, targetO._uid, allU, targetO._allUids || [targetO._uid], targetO, state.currentMapKey);
             const newBoard = document.getElementById("noMapQuestBoard");
             if (newBoard) newBoard.scrollTop = prevScroll;
           }

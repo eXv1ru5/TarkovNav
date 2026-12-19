@@ -94,20 +94,21 @@ def restore_manual_overrides(lab_cfg):
         json.dump(d, open(MASTER_PATH, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
 
-def update_tarkov_dev_all(session, lang="en"):
-    print(f"\n{BOLD_RED}=== [A] Downloading SVG Maps, Calibration & tarkov.dev Data ==={RESET}")
+def update_tarkov_dev_all(session, lang="en", quick_api_only=False):
+    print(f"\n{BOLD_RED}=== [A] Downloading {'tarkov.dev Quest/Item Data' if quick_api_only else 'SVG Maps, Calibration & tarkov.dev Data'} ==={RESET}")
     print("  Thanks to tarkov.dev & the-hideout for providing open-source map & quest data!")
     os.makedirs(DATA_DIR, exist_ok=True)
-    try:
-        print("  [1/2] Downloading SVG map archive from GitHub...")
-        zip_res = session.get(SVG_ZIP_URL, timeout=30)
-        zip_res.raise_for_status()
-        svg_folder = os.path.join(DATA_DIR, "SVG_Maps")
-        with zipfile.ZipFile(io.BytesIO(zip_res.content)) as z:
-            z.extractall(svg_folder)
-        print(f"  {RED}[OK]{RESET} SVG maps extracted to '{svg_folder}'.")
-    except Exception as e:
-        print(f"  {RED}[!]{RESET} SVG ZIP skipped: {e}")
+    if not quick_api_only:
+        try:
+            print("  [1/2] Downloading SVG map archive from GitHub...")
+            zip_res = session.get(SVG_ZIP_URL, timeout=30)
+            zip_res.raise_for_status()
+            svg_folder = os.path.join(DATA_DIR, "SVG_Maps")
+            with zipfile.ZipFile(io.BytesIO(zip_res.content)) as z:
+                z.extractall(svg_folder)
+            print(f"  {RED}[OK]{RESET} SVG maps extracted to '{svg_folder}'.")
+        except Exception as e:
+            print(f"  {RED}[!]{RESET} SVG ZIP skipped: {e}")
 
     try:
         cal_url = "https" + ":" + "//raw.githubusercontent" + ".com/the-hideout/tarkov-dev/main/src/data/maps.json"
@@ -183,8 +184,10 @@ def update_wiki_quests_and_images(session, download_new_wiki_pages=True):
     wiki_by_name = {q["Name"].strip().lower(): q for q in wiki_list if isinstance(q, dict) and q.get("Name")}
     cache_obj = json.load(open(CACHE_JSON, encoding="utf-8")) if os.path.exists(CACHE_JSON) else {}
     if isinstance(cache_obj, list):
-        cache_obj = {"links": cache_obj, "no_images": []}
-    checked_set = set(cache_obj.get("links", []))
+        cache_obj = {"links": cache_obj, "no_images": [], "last_full_scan": time.time()}
+    last_full = float(cache_obj.get("last_full_scan") or 0)
+    recheck_old = (time.time() - last_full) > (14 * 86400)
+    checked_set = set() if recheck_old else set(cache_obj.get("links", []))
     no_img_set = set(cache_obj.get("no_images", []))
 
     if download_new_wiki_pages:
@@ -215,9 +218,11 @@ def update_wiki_quests_and_images(session, download_new_wiki_pages=True):
                         pr = session.get(WIKI_API, params={"action": "parse", "page": t, "prop": "text", "format": "json"}, timeout=20)
                         html = pr.json().get("parse", {}).get("text", {}).get("*", "")
                         soup = BeautifulSoup(html, "html.parser")
-                        infobox = soup.find("table", class_="va-infobox")
+                        infobox = soup.find(["table", "aside", "div"], class_=re.compile(r"infobox", re.I))
                         is_story = t.strip().lower() in story_low
-                        if (not infobox and not is_story) or not soup.find(id="Objectives"):
+                        has_objectives = bool(soup.find(id="Objectives"))
+                        has_quest_sections = bool(soup.find(id="Rewards") or soup.find(id="Requirements") or infobox or is_story)
+                        if not has_objectives or not has_quest_sections:
                             continue
                         q_info = {
                             "Name": t, "URL": "https" + ":" + f"//{FANDOM_HOST}/wiki/{t.replace(' ', '_')}",
@@ -226,8 +231,15 @@ def update_wiki_quests_and_images(session, download_new_wiki_pages=True):
                         }
                         if infobox:
                             for row in infobox.find_all("tr"):
-                                lbl = row.find("td", class_="va-infobox-label")
-                                val = row.find("td", class_="va-infobox-content")
+                                lbl = row.find(["td", "th"], class_=re.compile(r"label", re.I)) or row.find("th")
+                                val = row.find("td", class_=re.compile(r"content|value", re.I)) or (row.find_all("td")[-1] if row.find_all("td") else None)
+                                if lbl and val and lbl != val:
+                                    q_info["Infobox"][lbl.get_text(" ", strip=True)] = " | ".join(
+                                        [ln.strip() for ln in val.get_text("\n").split("\n") if ln.strip()]
+                                    )
+                            for item in infobox.find_all(class_=re.compile(r"pi-data", re.I)):
+                                lbl = item.find(class_=re.compile(r"pi-data-label", re.I))
+                                val = item.find(class_=re.compile(r"pi-data-value", re.I))
                                 if lbl and val:
                                     q_info["Infobox"][lbl.get_text(" ", strip=True)] = " | ".join(
                                         [ln.strip() for ln in val.get_text("\n").split("\n") if ln.strip()]
@@ -341,7 +353,7 @@ def update_wiki_quests_and_images(session, download_new_wiki_pages=True):
                 pass
         print(f"  {RED}[OK]{RESET} {dl_imgs} new location images downloaded.")
 
-    json.dump({"links": sorted(checked_set), "no_images": sorted(no_img_set)}, open(CACHE_JSON, "w", encoding="utf-8"), ensure_ascii=False)
+    json.dump({"links": sorted(checked_set), "no_images": sorted(no_img_set), "last_full_scan": time.time() if (recheck_old or not last_full) else last_full}, open(CACHE_JSON, "w", encoding="utf-8"), ensure_ascii=False)
 def fetch_gunsmith_shopping_lists(session, master_data):
     print(f"\n{BOLD_RED}=== [C] Fetching & Linking Gunsmith Shopping Lists ==={RESET}")
     os.makedirs(GUNSMITH_ICON_DIR, exist_ok=True)
@@ -638,13 +650,24 @@ def enrich_no_map_and_images(master_data, session=None, mode="pve"):
     }
     story_objs = []
 
+    WIKI_LOC_MAP = {
+        "customs": "customs", "woods": "woods", "shoreline": "shoreline",
+        "interchange": "interchange", "reserve": "reserve", "lighthouse": "lighthouse",
+        "streets of tarkov": "streets-of-tarkov", "ground zero": "ground-zero",
+        "factory": "factory", "the lab": "the-lab", "labs": "the-lab",
+        "the labyrinth": "the-labyrinth", "labyrinth": "the-labyrinth",
+        "terminal": "terminal", "icebreaker": "icebreaker"
+    }
+
     for i, q in enumerate(wiki_list):
         qname = (q.get("Name") or "").strip()
-        if not qname or qname.lower() in all_present_names or q.get("Infobox", {}).get("Location") == "Arena":
+        loc_raw = (q.get("Infobox", {}).get("Location") or "").strip()
+        if not qname or qname.lower() in all_present_names or loc_raw == "Arena":
             continue
         is_story_ch = qname.lower() in STORY_CHAPTER_NAMES
         given = "Story Chapter" if is_story_ch else (q.get("Infobox", {}).get("Given by") or "Quest").strip()
-        target_bucket = story_objs if is_story_ch else objs
+        mapped_loc = WIKI_LOC_MAP.get(loc_raw.lower()) if not is_story_ch else None
+        target_bucket = story_objs if is_story_ch else (master_data[mapped_loc]["questObjectives"] if mapped_loc and mapped_loc in master_data else objs)
         wiki_url = "https" + ":" + f"//{FANDOM_HOST}/wiki/{qname.replace(' ', '_')}"
         for j, obj_txt in enumerate(q.get("Objectives") or [qname]):
             stable_oid = "wiki_" + hashlib.md5(f"{qname.strip().lower()}::{obj_txt.strip().lower()}".encode("utf-8")).hexdigest()[:12]
@@ -953,6 +976,7 @@ def main():
             print(f"\n{BOLD_RED}=== Starting Satellite Map Generator (build_sat_maps.py) ==={RESET}")
             subprocess.run([sys.executable, "build_sat_maps.py", f"--sat-choice={sat_choice}", f"--lang={lang}"], check=False)
     elif choice != "3":
+        update_tarkov_dev_all(session, lang=lang, quick_api_only=True)
         update_wiki_quests_and_images(session, download_new_wiki_pages=True)
 
     for gm in ("pve", "pvp"):

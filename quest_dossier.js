@@ -87,8 +87,24 @@ function openQuestDossierModal(q) {
     return rawDesc;
   };
 
-  const hasBuildParts = q.objectives.some(o => (o.buildParts || []).length > 0);
-  const objRows = q.objectives.map((o, idx) => {
+  const isStoryDossier = String(q.taskId || "").startsWith("wiki_");
+  const dedupedObjs = [];
+  const seenDossierKeys = new Map();
+  q.objectives.forEach((o, rawIdx) => {
+    const itemSig = [...(o.requiredItems || []), ...(o.handoverItems || []), ...(o.neededKeys || [])].map(it => it?.id || "").filter(Boolean).sort().join(",");
+    const dKey = (o._origMapKey || "") + "::" + (o.objectiveId || (o.description_en || o.description_de || "").trim().toLowerCase()) + "::" + itemSig + "::" + (o.floor || "") + (isStoryDossier ? "::" + rawIdx : "");
+    if (!isStoryDossier && seenDossierKeys.has(dKey)) {
+      const prev = seenDossierKeys.get(dKey);
+      prev._allUids = [...new Set([...(prev._allUids || [prev._uid]), ...(o._allUids || [o._uid])])];
+    } else {
+      const copy = { ...o, _allUids: [...(o._allUids || [o._uid])] };
+      seenDossierKeys.set(dKey, copy);
+      dedupedObjs.push(copy);
+    }
+  });
+
+  const hasBuildParts = dedupedObjs.some(o => (o.buildParts || []).length > 0);
+  const objRows = dedupedObjs.map((o, idx) => {
     const done = typeof isObjDone === "function" ? isObjDone(state.currentMapKey, o, idx) : state.completedObjectives.has(o._uid);
     const fl = o.floor ? ` <span style="color:#94a3b8;font-size:0.78rem;">[${formatFloorName(o.floor)}]</span>` : "";
     const objIcons = hasBuildParts ? [] : [...new Map([...(o.requiredItems || []), ...(o.handoverItems || [])].filter(it => it && it.iconLink).map(it => [it.id || it.iconLink, it])).values()];
@@ -196,7 +212,7 @@ function openQuestDossierModal(q) {
   modal.querySelector("#closeDossierBtn").onclick = () => modal.remove();
   modal.querySelectorAll("input[data-dossier-uid]").forEach(chk => {
     chk.onchange = () => {
-      const targetO = q.objectives[Number(chk.dataset.dossierIdx)];
+      const targetO = dedupedObjs[Number(chk.dataset.dossierIdx)];
       toggleSingleObjective(q.taskId, chk.dataset.dossierUid, allUids, targetO?._allUids, targetO, state.currentMapKey);
       openQuestDossierModal(q);
     };
