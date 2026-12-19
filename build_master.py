@@ -918,6 +918,132 @@ def build_master_json():
                 "floor": lbl_floor
             })
 
+        btr_stops_out, btr_route_out = [], []
+        for st in m.get("btrStops") or []:
+            conv = convert_point_obj(st, map_cfg, vb_info)
+            if conv:
+                raw_st = st.get("name") or ""
+                st_de = t_de(raw_st, raw_st.split("/")[-2] if "/" in raw_st else raw_st)
+                st_en = t_en(raw_st, raw_st.split("/")[-2] if "/" in raw_st else raw_st)
+                btr_stops_out.append({
+                    "name_de": f"BTR: {st_de}" if st_de else "BTR Stop",
+                    "name_en": f"BTR: {st_en}" if st_en else "BTR Stop",
+                    "px": conv["px"],
+                    "py": conv["py"],
+                    "sat_px": conv["sat_px"],
+                    "sat_py": conv["sat_py"],
+                    "floor": conv["floor"]
+                })
+
+        SWITCH_LABELS = {
+            "ae4bdfc1fc5b30100701158b56ae4d20840e0550": ("ZB-1013 Power Switch", "ZB-1013 Stromschalter", "Aktiviert den Strom für den ZB-1013 Bunker-Extract im Untergeschoss der Festung.", "Activates power for the ZB-1013 bunker extract underneath Fortress."),
+            "989f65d4cd4d4cd9e49fa6254fe97cb1d0e4f72d": ("Lightkeeper Outer Door Switch", "Lightkeeper Äußerer Türschalter", "Öffnet das äußere Tor am Leuchtturm-Übergang (mit kodiertem DSP-Transmitter).", "Opens the outer gate at the Lighthouse bridge (requires encoded DSP transmitter)."),
+            "a7e6ca8bfddbc8335d7a16e9d9416e794e1db598": ("Lightkeeper Inner Door Switch", "Lightkeeper Innerer Türschalter", "Öffnet die innere Sicherheitstür im Leuchtturm.", "Opens the inner security door inside the Lighthouse."),
+            "2c4a9ff1d031afefbd0965b189f58e3834cdb367": ("Hermetic Bunker Lever", "Hermetic-Bunker Hebel", "Aktiviert den Bunkeralarm und öffnet den Bunker Hermetic Door Extract (4 Min. Zeitfenster, kann Raider spawnen).", "Triggers the bunker alarm and opens Bunker Hermetic Door extract (4 min timer, may spawn Raiders)."),
+            "9cad024bc31223f02f7296c3cb1834c5f6fa2fe2": ("D-2 Power Lever", "D-2 Stromschalter", "Schaltet den Strom im Kommandobunker ein, damit das Tor am D-2 Extract geöffnet werden kann.", "Turns on bunker power so the D-2 extract gate can be opened."),
+            "fa1f22e776e4724582eb1dbb18ae864a9303cc5a": ("D-2 Gate Button", "D-2 Tor-Knopf", "Öffnet die schwere Schleusentür direkt vor dem D-2 Extract (benötigt D-2 Strom).", "Opens the heavy blast door in front of the D-2 extract (requires D-2 power)."),
+            "b6ebc39ee29cb6659334df309194b696bbfef555": ("Power Station Switch", "Kraftwerk Stromschalter", "Aktiviert den Strom im gesamten Einkaufszentrum (für Kiba, #11SR, #21WS & Alarm).", "Turns on power across the entire mall (for Kiba, #11SR, #21WS & alarm)."),
+            "6b9023f26446d73433823e872e6d69688083beaf": ("Mall Alarm Console", "Alarm-Konsole", "Schaltet den Alarm im Einkaufszentrum aus.", "Turns off the mall alarm."),
+            "7850544cf54bb60c9d259b6b0583f53082637bf3": ("Kiba Alarm Console", "Kiba Alarm-Konsole", "Deaktiviert den Alarm für den Kiba-Waffenladen (benötigt Strom).", "Disables the Kiba gun store alarm (requires power)."),
+            "42d13e53ae13417e3ee1dab2606e9b2fa4ff6147": ("Saferoom #11SR Switch", "Saferoom #11SR Schalter", "Öffnet den geheimen Saferoom-Extract im Parkhaus (benötigt #11SR Keycard + Strom).", "Opens the secret Saferoom extract in the parking garage (requires #11SR keycard + power)."),
+            "5173fd12df8e7445613e130233e235a94d94b70d": ("Restroom Flush Switch (#11SR)", "Toiletten-Schalter (#11SR)", "Versteckter Schalter im Klo für die #11SR Saferoom-Tür.", "Hidden restroom flush switch for the #11SR Saferoom door."),
+            "a91897cf1f9ab86c1376fec5fdf8a921e491a1a4": ("Container #21WS Switch", "Container #21WS Schalter", "Schalter im Container für die #21WS Keycard.", "Switch inside the container for the #21WS keycard."),
+            "bcfc84e5f79404bd840676050525ec5e44cfbb76": ("Chamber 4: Shotgun Trap Button", "Kammer 4: Schrotflinten-Fallen-Knopf", "Entschärft die tödliche Schrotflinten-Falle an der Ausgangstür von Spawn-Kammer 4 (liegt hinter der Key 04 Tür).", "Disarms the lethal shotgun trap at Spawn Chamber 4's exit door (located behind the Key 04 door)."),
+            "0f6a9ab8c77afe7609feaec4e2053c9e709a632f": ("Chamber 2: Steam Valve Wheel", "Kammer 2: Dampf-Ventil-Handrad", "Stellt den tödlichen Dampf am Ausgang von Spawn-Kammer 2 ab (Handrad aus dem 2. Stock einsetzen).", "Shuts off the lethal steam at Spawn Chamber 2's exit (attach valve handwheel from 2nd floor)."),
+            "a0296ed1d29971b48190ab776b8940c57a56d4cd": ("Chamber 5: Drawbridge Lever", "Kammer 5: Zugbrücken-Hebel", "Lässt die Zugbrücke über die Giftpfütze in Spawn-Kammer 5 herunter (liegt hinter dem Gasbrenner-Schloss).", "Lowers the drawbridge across the toxic puddle in Spawn Chamber 5 (located behind the blowtorch lock)."),
+            "6bfdec06869b8a511144243c319bbe63d18cb888": ("Chamber 5: Blowtorch Lock (Drawbridge)", "Kammer 5: Gasbrenner-Schloss (Zugbrücke)", "Schloss der runden Tür mit dem BBQ-S43 Gasbrenner aufbrennen, dahinter Hebel für Zugbrücke ziehen.", "Melt the round door lock with a BBQ-S43 blowtorch, then pull the lever behind it to lower the drawbridge."),
+            "a8cb8a737ec186cd836b43128170e854b8bab750": ("Chamber 3: Blowtorch Lock", "Kammer 3: Gasbrenner-Schloss", "Mit einem BBQ-S43 Gasbrenner aufbrennen (Spawn-Kammer 3).", "Melt open using a BBQ-S43 blowtorch (Spawn Chamber 3)."),
+            "eda11d87828854f6793e072a937bcd7e0b02ff8c": ("Alarm Switch #07", "Alarmschalter #07", "Interaktiver Schalter zum Deaktivieren des Alarms / der Falle.", "Interactive switch to disable the alarm / trap."),
+            "e7096cec97efb58f59f78f048792235f89318a94": ("Sewage Conduit Pump Switch", "Abwasserkanal Pumpen-Schalter", "Pumpt das Wasser für den Sewage Conduit Extract ab (ca. 80 Sek. Wartezeit).", "Drains the water for the Sewage Conduit extract (~80 sec wait time)."),
+            "d5f297a1f5aee9dc19f1e4f54946850b99dca5e9": ("Lab Alarm Disable Switch", "Lab Alarm-Deaktivierung", "Schaltet den ausgebrochenen Raider-Alarm im Labor ab.", "Disables the triggered Raider alarm in The Lab."),
+            "014e9122e0fad99bcff6f93161712c3c6e1a2a75": ("Parking Gate Power Switch", "Parking Gate Stromschalter", "Schaltet den Strom für das Parking Gate (Garagentor-Extract) im Labor ein.", "Turns on power for the Parking Gate extract in The Lab."),
+            "72848c177c54e2913e7d0259f23fba929d14ebf5": ("Hangar Gate Control Switch", "Hangar Gate Steuerschalter", "Öffnet das große Hangar Gate (kann Raider spawnen und löst den Hangar-Alarm aus).", "Opens the large Hangar Gate extract (may spawn Raiders and triggers the hangar alarm)."),
+            "d1d16f043cea7be35b2729c5e1e1dd648c6dee13": ("Parking Gate Control Switch", "Parking Gate Steuerschalter", "Öffnet das Parking Gate im Garagenbereich (kann Raider spawnen und löst Alarm aus).", "Opens the Parking Gate extract in the garage area (may spawn Raiders and triggers alarm)."),
+            "40ec0101fbf68e6d1b762a72080b9b9b9c91f6f1": ("Main Elevator Power Switch", "Hauptaufzug Stromschalter", "Aktiviert den Strom für den Hauptaufzug-Extract im Untergeschoss (Technical Level).", "Activates power for the Main Elevator extract on Technical Level."),
+            "8e6aa12e37d1b09a56e1ae19ab203832b0e78df9": ("Medical Block Elevator Power Switch", "Med-Block Aufzug Stromschalter", "Aktiviert den Strom für den Medical Block Elevator Extract.", "Activates power for the Medical Block Elevator extract."),
+            "558a518a272f611d2e6879b917adb407f428977f": ("Medical Block Elevator Call Button", "Med-Block Aufzug-Knopf", "Ruft den Aufzug im Medizin-Trakt und startet die Extraktion (benötigt Strom).", "Calls the elevator in the Medical Block and starts extraction (requires power)."),
+            "911ef57b76415c1d42fdba3b5c8fdb587dd229a7": ("Cargo Elevator Power Switch", "Lastenaufzug Stromschalter", "Aktiviert den Strom für den Cargo Elevator Extract im Untergeschoss.", "Activates power for the Cargo Elevator extract on Technical Level."),
+            "89170f110a27deb607f63b2382f28c25ba75e861": ("Cargo Elevator Call Button", "Lastenaufzug-Knopf", "Ruft den Lastenaufzug und startet die Extraktion (benötigt Strom).", "Calls the Cargo Elevator and starts extraction (requires power)."),
+            "07fe694c3915c1363b5fa1faa604c68fe5849aba": ("Hangar Gate Power Console", "Hangar Gate Stromkonsole", "Aktiviert die Stromversorgung für die Hangar-Gate-Steuerung.", "Enables power supply for the Hangar Gate controls."),
+            "a948c3ba250ffcaaa508230d0b3392bf09cb6964": ("Sewage Drain Control Button", "Abwasserkanal Ablauf-Knopf", "Startet den Abpumpvorgang am Abwasserkanal-Becken.", "Starts draining the water basin at Sewage Conduit."),
+            "c39cf1e7caac3b830c00b539ee12dfddeb061e2b": ("Lab Sub-Level Power Switch", "Untergeschoss Stromschalter", "Aktiviert die Stromversorgung im technischen Untergeschoss.", "Activates power supply on the technical sub-level."),
+            "5077fd224eb1bb588b65e4d3c0b4b5719bdebb66": ("Main Elevator Call Button", "Hauptaufzug-Knopf", "Ruft den Hauptaufzug und startet die Extraktion (benötigt Strom).", "Calls the Main Elevator and starts extraction (requires power)."),
+            "5e017c1cab122d7b6dcccf32f6d7fdb152aa7027": ("Weapon Testing Area Power Switch", "Waffentest-Bereich Stromschalter", "Schaltet den Strom für den Weapon Testing Bereich im Labor ein.", "Turns on power for the Weapon Testing area in The Lab."),
+            "12dd87073c4b87b68021b02411c9693ade31daa7": ("Alarm Switch #09 (Labyrinth)", "Alarmschalter #09 (Labyrinth)", "Schaltet den ausgebrochenen Labyrinth-Alarm ab oder öffnet die innere Sektortür.", "Disables the triggered Labyrinth alarm or unlocks the inner sector gate."),
+            "31585af9b0359fc01725db4910068dec4886e008": ("Alarm Switch #10 (Labyrinth)", "Alarmschalter #10 (Labyrinth)", "Schaltet den ausgebrochenen Labyrinth-Alarm ab oder öffnet die innere Sektortür.", "Disables the triggered Labyrinth alarm or unlocks the inner sector gate."),
+            "1f0c24f32701e18d03b80d023db457e07f1cd04b": ("Alarm Switch #11 (Labyrinth)", "Alarmschalter #11 (Labyrinth)", "Schaltet den ausgebrochenen Labyrinth-Alarm ab oder öffnet die innere Sektortür.", "Disables the triggered Labyrinth alarm or unlocks the inner sector gate."),
+            "8f955feb9400b5a67957b76d5c853b5431517b0d": ("Alarm Switch #12 (Labyrinth)", "Alarmschalter #12 (Labyrinth)", "Schaltet den ausgebrochenen Labyrinth-Alarm ab oder öffnet die innere Sektortür.", "Disables the triggered Labyrinth alarm or unlocks the inner sector gate."),
+            "2fb7f57dc84885d93bace8137115b29d42ad2f70": ("Alarm Switch #08 (Labyrinth)", "Alarmschalter #08 (Labyrinth)", "Schaltet den ausgebrochenen Labyrinth-Alarm ab oder öffnet die innere Sektortür.", "Disables the triggered Labyrinth alarm or unlocks the inner sector gate."),
+            "826f3ecfc95273700aec28b1a61eaa470a6ebc90": ("Chamber 1: Toxic Pool Drain Button", "Kammer 1: Giftbecken-Abpump-Knopf", "Pumpt das tödliche Giftbecken in Spawn-Kammer 1 ab (liegt hinter der Key 01 Tür).", "Drains the lethal toxic pool in Spawn Chamber 1 (located behind the Key 01 door)."),
+        }
+
+        clean_switches = []
+        for sw in m.get("switches") or []:
+            conv = convert_point_obj(sw.get("position"), map_cfg, vb_info)
+            if not conv:
+                continue
+            sid = sw.get("id") or ""
+            raw_sw = sw.get("name") or ""
+            if sid in SWITCH_LABELS:
+                sw_en, sw_de, sw_tip_de, sw_tip_en = SWITCH_LABELS[sid]
+            else:
+                low_sw = raw_sw.lower()
+                if "power" in low_sw or "electric" in low_sw:
+                    sw_en, sw_de = "Power Switch", "Stromschalter"
+                elif "alarm" in low_sw:
+                    sw_en, sw_de = "Alarm Switch", "Alarmschalter"
+                elif "pump" in low_sw or "water" in low_sw:
+                    sw_en, sw_de = "Water Pump Switch", "Wasserpumpen-Schalter"
+                elif "call_button" in low_sw:
+                    sw_en, sw_de = "Elevator Call Button", "Aufzug-Rufknopf"
+                elif "floor_button" in low_sw:
+                    sw_en, sw_de = "Elevator Floor Button", "Aufzug-Etagenknopf"
+                elif "exfil" in low_sw or "gates" in low_sw:
+                    sw_en, sw_de = "Extract Gate Switch", "Extract-Torschalter"
+                elif "interactive_button" in low_sw:
+                    num = raw_sw.split("_")[-1]
+                    sw_en, sw_de = f"Alarm Switch #{num}", f"Alarmschalter #{num}"
+                else:
+                    sw_en = raw_sw.replace("switch_", "").replace("_", " ").strip()
+                    sw_de = sw_en
+                sw_tip_de, sw_tip_en = "", ""
+            clean_switches.append({
+                "id": sid,
+                "name_en": sw_en,
+                "name_de": sw_de,
+                "tip_de": sw_tip_de,
+                "tip_en": sw_tip_en,
+                "px": conv["px"],
+                "py": conv["py"],
+                "sat_px": conv["sat_px"],
+                "sat_py": conv["sat_py"],
+                "floor": conv["floor"]
+            })
+
+        if norm_name == "the-labyrinth":
+            LAB_PUZZLE_ITEMS = {
+                "67ab3d4b83869afd170fdd3f": ("Spawn: BBQ-S43 Blowtorch", "Fundort: BBQ-S43 Gasbrenner", "Möglicher Spawn für den BBQ-S43 Gasbrenner (brennt die runden Schlösser in Kammer 3 & 5 auf).", "Possible spawn for the BBQ-S43 blowtorch (melts the round door locks in Chambers 3 & 5)."),
+                "678fa929819ddc4c350c0317": ("Spawn: Valve Handwheel", "Fundort: Ventil-Handrad", "Möglicher Spawn für das rote Ventil-Handrad (im 2. Stock von Kammer 2; stellt unten den Dampf ab).", "Possible spawn for the red valve handwheel (2nd floor of Chamber 2; shuts off the steam downstairs).")
+            }
+            for sp in m.get("lootLoose") or []:
+                for iid in sp.get("items") or []:
+                    if iid in LAB_PUZZLE_ITEMS:
+                        conv = convert_point_obj(sp.get("position"), map_cfg, vb_info)
+                        if conv:
+                            p_en, p_de, p_tip_de, p_tip_en = LAB_PUZZLE_ITEMS[iid]
+                            clean_switches.append({
+                                "id": f"puzzle_{iid}",
+                                "name_en": p_en,
+                                "name_de": p_de,
+                                "tip_de": p_tip_de,
+                                "tip_en": p_tip_en,
+                                "px": conv["px"],
+                                "py": conv["py"],
+                                "sat_px": conv["sat_px"],
+                                "sat_py": conv["sat_py"],
+                                "floor": conv["floor"]
+                            })
+
         is_labs = (norm_name == "the-lab" or map_cfg.get("key") in ("labs", "the-lab"))
         master_data[norm_name] = {
             "id": map_id,
@@ -929,6 +1055,9 @@ def build_master_json():
             "defaultFloor": "First_Level" if is_labs else ("Infirmary" if norm_name == "icebreaker" else (map_cfg.get("svgLayer") or "Ground_Level")),
             "floors": ["Technical_Level", "First_Level", "Second_Level"] if is_labs else [(l.get("svgLayer") or l.get("name", "")).replace(" ", "_") for l in map_cfg.get("layers", []) if (l.get("svgLayer") or l.get("name"))],
             "labels": clean_labels,
+            "btrStops": btr_stops_out,
+            "btrRoute": btr_route_out,
+            "switches": clean_switches,
             "bosses": clean_bosses,
             "extracts": clean_extracts,
             "transits": clean_transits,

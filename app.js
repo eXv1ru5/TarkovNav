@@ -20,6 +20,8 @@ const I18N = {
     fltTransits: "⇄ Transits",
     fltBpDocs: "📄 BP Docs",
     fltMapLabels: "🏷️ Location Names",
+	fltBtr: "🚌 BTR Route & Stops",
+    fltSwitches: "⚡ Switches",
     fltQuestLabels: "Quest Names",
     fltQuestKeys: "Quest Keys",
     fltAllLocks: "All Locks",
@@ -72,6 +74,8 @@ const I18N = {
     fltTransits: "⇄ Transits",
     fltBpDocs: "📄 BP Docs",
     fltMapLabels: "🏷️ Ortsnamen",
+	fltBtr: "🚌 BTR-Route & Haltestellen",
+	fltSwitches: "⚡ Schalter",
     fltQuestLabels: "Quest-Namen",
     fltQuestKeys: "Quest-Schlüssel",
     fltAllLocks: "Alle Schlösser",
@@ -200,7 +204,8 @@ const els = {
   detailCard: document.getElementById("detailCard"), detailContent: document.getElementById("detailContent"),
   closeDetailBtn: document.getElementById("closeDetailBtn"), showExtracts: document.getElementById("showExtracts"),
   showTransits: document.getElementById("showTransits"), showBpDocs: document.getElementById("showBpDocs"),
-  showMapLabels: document.getElementById("showMapLabels"),
+  showMapLabels: document.getElementById("showMapLabels"), showBtr: document.getElementById("showBtr"),
+  showSwitches: document.getElementById("showSwitches"),
   showQuestLabels: document.getElementById("showQuestLabels"), showQuestKeys: document.getElementById("showQuestKeys"),
   showAllLocks: document.getElementById("showAllLocks"), showSpawns: document.getElementById("showSpawns"),
   showBosses: document.getElementById("showBosses"), exportProgressBtn: document.getElementById("exportProgressBtn"),
@@ -211,7 +216,7 @@ const els = {
   settingsAllMapsBtn: document.getElementById("settingsAllMapsBtn"), settingsResetMapsBtn: document.getElementById("settingsResetMapsBtn")
 };
 
-const FILTER_KEYS = ["showExtracts", "showTransits", "showBpDocs", "showMapLabels", "showQuestLabels", "showQuestKeys", "showAllLocks", "showSpawns", "showBosses", "onlySelectedQuests", "showCompletedQuests"];
+const FILTER_KEYS = ["showExtracts", "showTransits", "showBpDocs", "showMapLabels", "showBtr", "showSwitches", "showQuestLabels", "showQuestKeys", "showAllLocks", "showSpawns", "showBosses", "onlySelectedQuests", "showCompletedQuests"];
 
 function getObjUid(mapKey, obj, idx) {
   const mk = obj._origMapKey || mapKey;
@@ -917,8 +922,15 @@ async function loadMap(mapKey, skipReset = false) {
   } else if (!skipReset) {
     resetView();
   }
+  const swSpan = document.querySelector('[data-i18n="fltSwitches"]');
+  if (swSpan) {
+    swSpan.textContent = (state.currentMapKey === "the-labyrinth")
+      ? (state.lang === "de" ? "🧩 Schalter & Rätsel" : "🧩 Switches & Puzzles")
+      : tUi("fltSwitches");
+  }
   renderFloorButtons(mapObj); populateTraderFilter(mapObj); renderQuestList(); renderPacklist(); renderMarkers();
 }
+
 function applyFloorToSvg(mapObj) {
   const baseLayer = document.getElementById("baseSvgLayer");
   if (!baseLayer) return;
@@ -2369,6 +2381,57 @@ function renderMarkers() {
   zoneSvg.setAttribute("preserveAspectRatio", "none");
   zoneSvg.innerHTML = "";
 
+  if (els.showBtr?.checked !== false && Array.isArray(mapObj.btrStops) && mapObj.btrStops.length > 0) {
+    if (Array.isArray(mapObj.btrRoute) && mapObj.btrRoute.length >= 2) {
+      const rPts = mapObj.btrRoute.map(pt => {
+        const x = useSat && pt.sat_px !== undefined ? pt.sat_px : pt.px;
+        const y = useSat && pt.sat_py !== undefined ? pt.sat_py : pt.py;
+        return (x !== undefined && y !== undefined) ? (x + "," + y) : null;
+      }).filter(Boolean).join(" ");
+      if (rPts) {
+        const polyLine = document.createElementNS(SVG_NS, "polyline");
+        polyLine.setAttribute("points", rPts);
+        polyLine.setAttribute("fill", "none");
+        polyLine.setAttribute("stroke", "#f59e0b");
+        polyLine.setAttribute("stroke-width", String(Math.max(vbW, vbH) * 0.0032));
+        polyLine.setAttribute("stroke-dasharray", String(Math.max(vbW, vbH) * 0.008) + "," + String(Math.max(vbW, vbH) * 0.005));
+        polyLine.setAttribute("stroke-linecap", "round");
+        polyLine.setAttribute("stroke-linejoin", "round");
+        polyLine.setAttribute("opacity", "0.82");
+        zoneSvg.appendChild(polyLine);
+      }
+    }
+    const btrSvg = '<svg viewBox="0 0 24 24" width="19" height="19"><rect x="3" y="5" width="18" height="12" rx="3" fill="#78350f" stroke="#f59e0b" stroke-width="2"/><path d="M3 11h18M8 5v6M16 5v6" stroke="#fde68a" stroke-width="1.5"/><circle cx="7.5" cy="18.5" r="2" fill="#f59e0b"/><circle cx="16.5" cy="18.5" r="2" fill="#f59e0b"/></svg>';
+    for (const st of mapObj.btrStops || []) {
+      const stTitle = tField(st, "name");
+      const stBody = isDe
+        ? "Gepanzerter BTR-82A Transporter\n• Einstieg & Fahrt zwischen Haltestellen (ca. 4.000–15.000 ₽)\n• Feuerschutz / Deckungsfeuer zubuchbar\n• Items direkt ins Stash schicken (behält FiR)\n• BTR-Driver Quests annehmen & abgeben"
+        : "Armored BTR-82A Transport\n• Travel between stops (~4,000–15,000 ₽)\n• Covering fire support available\n• Send items directly to stash (keeps FiR)\n• Accept & turn in BTR Driver quests";
+      addPin(st, "#f59e0b", stTitle, true, () => showDetails("BTR-82A", stTitle, stBody), [], btrSvg, [], stTitle, stBody, false);
+    }
+  }
+
+  if (els.showSwitches?.checked !== false && Array.isArray(mapObj.switches) && mapObj.switches.length > 0) {
+    const swSvg = '<svg viewBox="0 0 24 24" width="18" height="18"><rect x="4" y="4" width="16" height="16" rx="4" fill="#1e293b" stroke="#e2e8f0" stroke-width="2"/><circle cx="12" cy="15" r="2.2" fill="#f8fafc"/><path d="M12 13L16.5 7.5" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/></svg>';
+    for (const sw of mapObj.switches) {
+      const onFl = isOnCurrentFloor(sw.floor);
+      const flTag = !onFl && sw.floor ? (" [" + formatFloorName(sw.floor) + "]") : "";
+      const swTitle = tField(sw, "name");
+      const tipTxt = tField(sw, "tip");
+      const swBody = (tipTxt ? tipTxt + "\n\n" : "") + (isDe ? "Stockwerk: " : "Floor: ") + formatFloorName(sw.floor);
+      const swTag = isDe ? "Schalter / Hebel" : "Switch / Lever";
+      addPin(sw, "#f1f5f9", swTitle + flTag, true, () => {
+        if (!onFl && sw.floor) {
+          const defFl = mapObj.defaultFloor || "Ground_Level";
+          const tgtFl = (sw.floor === "Ground_Level" || sw.floor === "Ground_Floor") ? defFl : sw.floor;
+          if ((mapObj.floors || []).includes(tgtFl) || tgtFl === defFl) selectFloor(tgtFl);
+          else selectFloor("ALL");
+        }
+        showDetails(swTag, swTitle, swBody);
+      }, [], swSvg, [], swTag + ": " + swTitle, swBody, !onFl);
+    }
+  }
+
   const renderedQuestPins = new Map();
   allQuestObjs.forEach((obj, idx) => {
     const uid = getObjUid(state.currentMapKey, obj, idx);
@@ -2730,7 +2793,7 @@ function setupEvents() {
   els.onlySelectedQuests.onchange = () => { savePrefs(); renderQuestList(); };
   if (els.showCompletedQuests) els.showCompletedQuests.onchange = () => { savePrefs(); renderQuestList(); };
   els.clearQuestsBtn.onclick = () => { for (const q of state.maps[state.currentMapKey].questObjectives || []) state.selectedQuests.delete(q.taskId); savePrefs(); renderQuestList(); renderPacklist(); renderMarkers(); };
-  [els.showExtracts, els.showTransits, els.showBpDocs, els.showMapLabels, els.showQuestLabels, els.showQuestKeys, els.showAllLocks, els.showSpawns, els.showBosses].filter(Boolean).forEach(chk => chk.onchange = () => { savePrefs(); renderMarkers(); });
+  [els.showExtracts, els.showTransits, els.showBpDocs, els.showMapLabels, els.showBtr, els.showSwitches, els.showQuestLabels, els.showQuestKeys, els.showAllLocks, els.showSpawns, els.showBosses].filter(Boolean).forEach(chk => chk.onchange = () => { savePrefs(); renderMarkers(); });
 
   els.mapStage.addEventListener("wheel", (e) => {
     if (e.target.closest("#packlistHud, #detailCard, #settingsModal, #noMapQuestBoard")) return;
