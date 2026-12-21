@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TarkovNav – Free Escape from Tarkov Map, Quest Log-Sync &amp; Live-GPS (PvE &amp; PvP)</title>
+  <meta name="description" content="TarkovNav is a free, open-source interactive map &amp; quest tracker for Escape from Tarkov (PvE &amp; PvP, EN &amp; DE) with automatic EFT log sync, PrintScreen Live-GPS, 1.0 Story Chapters, BTR-82A stops, switches &amp; Labyrinth puzzle helpers." />
+  <meta name="keywords" content="TarkovNav, Escape from Tarkov map, Tarkov quest tracker, Tarkov PvE map, Tarkov live GPS, Tarkov log sync, The Labyrinth Tarkov map, Tarkov BTR stops" />
+  <meta property="og:title" content="TarkovNav – Tactical Maps, Live-GPS &amp; Auto Quest Sync for Escape from Tarkov" />
+  <meta property="og:description" content="100% free &amp; open-source EFT companion for PvE &amp; PvP: automatic log-file quest sync, PrintScreen Live-GPS, 13 maps + satellite views, Labyrinth puzzles &amp; Gunsmith lists." />
+  <meta property="og:image" content="github%20banner.png" />
+  <meta property="og:type" content="website" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "TarkovNav",
+    "operatingSystem": "Windows 10, Windows 11",
+    "applicationCategory": "GameApplication",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "description": "Free, open-source interactive Escape from Tarkov map and quest tracker with automatic log sync and Live-GPS for PvE and PvP."
+  }
+  </script>
+  <style>
+    :root {
+      --bg: #070709;
+      --card: #101014;
+      --card-hover: #16161c;
+      --border: #24242e;
+      --text: #f4f4f6;
+      --muted: #a1a1aa;
+      --accent: #ef4444;
+      --accent-glow: rgba(239, 68, 68, 0.24);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top center, #1c0a0d 0%, var(--bg) 52%);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 22px 20px 60px; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    .badge {
+      font-size: 0.8rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+      color: var(--accent); background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35); padding: 4px 12px; border-radius: 999px;
+    }
+    .lang-btn {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      padding: 6px 14px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 0.88rem;
+      transition: border-color .2s;
+    }
+    .lang-btn:hover { border-color: var(--accent); }
+    .banner {
+      width: 100%; border-radius: 16px; border: 1px solid var(--border);
+      box-shadow: 0 18px 45px rgba(0,0,0,0.65); margin-bottom: 30px; display: block;
+    }
+    header { text-align: center; margin-bottom: 42px; }
+    h1 { font-size: 2.5rem; margin: 0 0 12px; letter-spacing: -0.02em; }
+    h1 span { color: var(--accent); }
+    .sub { color: var(--muted); font-size: 1.08rem; max-width: 760px; margin: 0 auto 28px; }
+    .btns { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px; padding: 13px 26px;
+      border-radius: 10px; font-weight: 700; text-decoration: none; font-size: 1rem;
+      transition: transform .15s, box-shadow .2s, border-color .2s;
+    }
+    .btn:hover { transform: translateY(-2px); }
+    .btn-primary {
+      background: linear-gradient(135deg, #ef4444, #b91c1c);
+      color: #ffffff; box-shadow: 0 8px 24px var(--accent-glow);
+    }
+    .btn-secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { border-color: var(--accent); }
+    .section-title { text-align: center; font-size: 1.45rem; margin: 46px 0 20px; letter-spacing: -0.01em; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 22px; transition: border-color .2s, background .2s;
+    }
+    .card:hover { border-color: rgba(239, 68, 68, 0.55); background: var(--card-hover); }
+    .card h3 { margin: 0 0 8px; color: var(--accent); font-size: 1.06rem; }
+    .card p { margin: 0; color: var(--muted); font-size: 0.94rem; }
+    .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 18px; }
+    .step {
+      background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+      border-radius: 12px; padding: 18px;
+    }
+    .step-num { font-size: 0.8rem; font-weight: 800; color: var(--accent); text-transform: uppercase; letter-spacing: 0.06em; }
+    .step h4 { margin: 4px 0 6px; font-size: 1rem; }
+    .step p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+    .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .shot-item {
+      position: relative; border-radius: 12px; overflow: hidden; border: 1px solid var(--border);
+      cursor: zoom-in; transition: border-color .2s, transform .2s;
+    }
+    .shot-item:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .shot-item img { width: 100%; display: block; }
+    .shot-cap {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      background: linear-gradient(transparent, rgba(0,0,0,0.9));
+      padding: 18px 14px 10px; font-size: 0.86rem; font-weight: 600; color: #f4f4f6;
+    }
+    .lightbox {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.92);
+      z-index: 999; align-items: center; justify-content: center; padding: 24px; cursor: zoom-out;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: 95vw; max-height: 92vh; border-radius: 12px;
+      border: 1px solid var(--accent); box-shadow: 0 20px 60px rgba(0,0,0,0.9);
+    }
+    footer {
+      text-align: center; margin-top: 54px; padding-top: 24px;
+      border-top: 1px solid var(--border); color: var(--muted); font-size: 0.88rem;
+    }
+    a { color: var(--accent); }
+    code { background: #1c1c24; padding: 2px 6px; border-radius: 5px; color: #fca5a5; font-size: 0.88em; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <span class="badge">PvE &amp; PvP · Windows 10/11 · 100% Free</span>
+      <button class="lang-btn" id="langToggle" onclick="toggleLang()">DE Deutsch</button>
+    </div>
+
+    <img class="banner" src="github%20banner.png" alt="TarkovNav Banner" />
+
+    <header>
+      <h1>Tarkov<span>Nav</span></h1>
+      <p class="sub" data-en="Free, open-source interactive Escape from Tarkov map &amp; quest companion with <strong>automatic EFT log sync</strong>, <strong>PrintScreen Live-GPS</strong>, <strong>1.0 Story Chapters</strong>, and full <strong>PvE &amp; PvP</strong> support." data-de="Kostenloser, quelloffener Escape from Tarkov Karten- &amp; Quest-Begleiter mit <strong>automatischem EFT-Log-Sync</strong>, <strong>PrintScreen Live-GPS</strong>, <strong>1.0 Story-Kapiteln</strong> und voller <strong>PvE &amp; PvP</strong>-Unterstützung.">Free, open-source interactive Escape from Tarkov map &amp; quest companion with <strong>automatic EFT log sync</strong>, <strong>PrintScreen Live-GPS</strong>, <strong>1.0 Story Chapters</strong>, and full <strong>PvE &amp; PvP</strong> support.</p>
+      <div class="btns">
+        <a class="btn btn-primary" id="dlBtn" href="https://github.com/eXv1ru5/TarkovNav/releases/latest" data-en="Download Latest Release" data-de="Neueste Version herunterladen">Download Latest Release</a>
+        <a class="btn btn-secondary" id="srcBtn" href="https://github.com/eXv1ru5/TarkovNav" data-en="View Source on GitHub" data-de="Quellcode auf GitHub ansehen">View Source on GitHub</a>
+      </div>
+    </header>
+
+    <section class="grid">
+      <div class="card">
+        <h3 data-en="Automatic Quest Live-Sync" data-de="Automatischer Quest-Live-Sync">Automatic Quest Live-Sync</h3>
+        <p data-en="Reads your local EFT log files in the background — accepted quests, completed tasks, prerequisite chains, and individual zones check off automatically." data-de="Liest deine lokalen EFT-Logdateien im Hintergrund — angenommene Quests, abgeschlossene Aufgaben und einzelne Quest-Zonen werden automatisch abgehakt.">Reads your local EFT log files in the background — accepted quests, completed tasks, prerequisite chains, and individual zones check off automatically.</p>
+      </div>
+      <div class="card">
+        <h3 data-en="In-Raid Live-GPS (PrintScreen)" data-de="In-Raid Live-GPS (PrintScreen)">In-Raid Live-GPS (PrintScreen)</h3>
+        <p data-en="Press PrintScreen anytime in-raid to display your exact position, viewing direction, and floor on the map with optional auto-center and screenshot cleanup." data-de="Drücke im Raid jederzeit PrintScreen, um deine exakte Position, Blickrichtung und Etage auf der Karte anzuzeigen — inkl. Auto-Zentrierung &amp; Screenshot-Bereinigung.">Press PrintScreen anytime in-raid to display your exact position, viewing direction, and floor on the map with optional auto-center and screenshot cleanup.</p>
+      </div>
+      <div class="card">
+        <h3 data-en="All 13 Maps + Satellite Views" data-de="Alle 13 Maps + Satelliten-Karten">All 13 Maps + Satellite Views</h3>
+        <p data-en="Includes Ground Zero, Streets, Lighthouse, Woods, Customs, Shoreline, Interchange, Reserve, Factory, The Lab, The Labyrinth, Terminal, and Icebreaker." data-de="Enthält Ground Zero, Streets, Lighthouse, Woods, Customs, Shoreline, Interchange, Reserve, Factory, The Lab, The Labyrinth, Terminal und Icebreaker.">Includes Ground Zero, Streets, Lighthouse, Woods, Customs, Shoreline, Interchange, Reserve, Factory, The Lab, The Labyrinth, Terminal, and Icebreaker.</p>
+      </div>
+      <div class="card">
+        <h3 data-en="Labyrinth Puzzles, Switches &amp; BTR" data-de="Labyrinth-Rätsel, Schalter &amp; BTR">Labyrinth Puzzles, Switches &amp; BTR</h3>
+        <p data-en="Toggleable pins for all 39 power levers &amp; alarm switches, official BTR-82A stops, and all 5 Labyrinth spawn chamber traps &amp; puzzle tool spawns." data-de="Ein- und ausblendbare Marker für alle 39 Stromschalter &amp; Alarm-Konsolen, offizielle BTR-82A-Haltestellen sowie alle 5 Labyrinth-Kammern &amp; Rätsel-Werkzeuge.">Toggleable pins for all 39 power levers &amp; alarm switches, official BTR-82A stops, and all 5 Labyrinth spawn chamber traps &amp; puzzle tool spawns.</p>
+      </div>
+      <div class="card">
+        <h3 data-en="1.0 Story Chapters &amp; Wiki Guides" data-de="1.0 Story-Kapitel &amp; Wiki-Guides">1.0 Story Chapters &amp; Wiki Guides</h3>
+        <p data-en="Dedicated checklists for all 10 Story Chapters, multi-map quests, Battlepass document spawns, and full quest dossiers with high-res spot screenshots." data-de="Eigene Checklisten für alle 10 Story-Kapitel, Multi-Map-Quests, Battlepass-Dokumente und ausführliche Quest-Dossiers mit hochauflösenden Spot-Fotos.">Dedicated checklists for all 10 Story Chapters, multi-map quests, Battlepass document spawns, and full quest dossiers with high-res spot screenshots.</p>
+      </div>
+      <div class="card">
+        <h3 data-en="Smart Raid Packlist &amp; Gunsmith" data-de="Smarte Raid-Packliste &amp; Gunsmith">Smart Raid Packlist &amp; Gunsmith</h3>
+        <p data-en="Automatically lists required quest keys (with spawn &amp; door locators), handover items, and Gunsmith weapon parts — 100% local, private, and ad-free." data-de="Listet automatisch benötigte Quest-Schlüssel (inkl. Fundort &amp; Tür), Abgabe-Items und Gunsmith-Waffenteile auf — 100 % lokal, privat und werbefrei.">Automatically lists required quest keys (with spawn &amp; door locators), handover items, and Gunsmith weapon parts — 100% local, private, and ad-free.</p>
+      </div>
+    </section>
+
+    <h2 class="section-title" data-en="Quick Start in 3 Steps" data-de="Schnellstart in 3 Schritten">Quick Start in 3 Steps</h2>
+    <section class="steps">
+      <div class="step">
+        <div class="step-num" data-en="Step 1" data-de="Schritt 1">Step 1</div>
+        <h4 data-en="Download &amp; Extract" data-de="Herunterladen &amp; Entpacken">Download &amp; Extract</h4>
+        <p data-en="Download the latest release ZIP from GitHub and extract it to any folder on your Windows PC." data-de="Lade das neueste Release als ZIP von GitHub herunter und entpacke es in einen beliebigen Ordner auf deinem Windows-PC.">Download the latest release ZIP from GitHub and extract it to any folder on your Windows PC.</p>
+      </div>
+      <div class="step">
+        <div class="step-num" data-en="Step 2" data-de="Schritt 2">Step 2</div>
+        <h4 data-en="Run StartTarkovNav.bat" data-de="StartTarkovNav.bat starten">Run StartTarkovNav.bat</h4>
+        <p data-en="Double-click <code>StartTarkovNav.bat</code> — Python packages, map vectors, and quest data are set up automatically." data-de="Starte <code>StartTarkovNav.bat</code> per Doppelklick — Python-Pakete, Vektorkarten und Quest-Daten werden automatisch eingerichtet.">Double-click <code>StartTarkovNav.bat</code> — Python packages, map vectors, and quest data are set up automatically.</p>
+      </div>
+      <div class="step">
+        <div class="step-num" data-en="Step 3" data-de="Schritt 3">Step 3</div>
+        <h4 data-en="Play with Live-Sync &amp; GPS" data-de="Mit Live-Sync &amp; GPS loslegen">Play with Live-Sync &amp; GPS</h4>
+        <p data-en="Your browser opens <code>localhost:8000</code> automatically. Press <code>PrintScreen</code> in-raid for Live-GPS." data-de="Dein Browser öffnet automatisch <code>localhost:8000</code>. Drücke im Raid <code>PrintScreen</code> für Live-GPS.">Your browser opens <code>localhost:8000</code> automatically. Press <code>PrintScreen</code> in-raid for Live-GPS.</p>
+      </div>
+    </section>
+
+    <h2 class="section-title" data-en="Screenshots (Click to Zoom)" data-de="Screenshots (Klicken zum Vergrößern)">Screenshots (Click to Zoom)</h2>
+    <section class="shots">
+      <div class="shot-item" onclick="openLightbox('satmap.png')">
+        <img src="satmap.png" alt="TarkovNav Satellite Map &amp; Live-GPS" />
+        <div class="shot-cap" data-en="Satellite Map, Live-GPS &amp; Raid Packlist" data-de="Satelliten-Karte, Live-GPS &amp; Raid-Packliste">Satellite Map, Live-GPS &amp; Raid Packlist</div>
+      </div>
+      <div class="shot-item" onclick="openLightbox('questdetails.png')">
+        <img src="questdetails.png" alt="TarkovNav Quest Dossier &amp; Spot Screenshots" />
+        <div class="shot-cap" data-en="Quest Dossier &amp; Spot Reference Photos" data-de="Quest-Dossier &amp; Spot-Referenzfotos">Quest Dossier &amp; Spot Reference Photos</div>
+      </div>
+      <div class="shot-item" onclick="openLightbox('gunsmith.png')">
+        <img src="gunsmith.png" alt="TarkovNav Gunsmith Builder" />
+        <div class="shot-cap" data-en="Gunsmith Attachment Shopping List" data-de="Gunsmith-Aufsatz-Einkaufsliste">Gunsmith Attachment Shopping List</div>
+      </div>
+      <div class="shot-item" onclick="openLightbox('keyspawns.png')">
+        <img src="keyspawns.png" alt="TarkovNav Key Spawns &amp; Door Locators" />
+        <div class="shot-cap" data-en="Key Spawns &amp; Multi-Floor View" data-de="Schlüssel-Fundorte &amp; Etagen-Ansicht">Key Spawns &amp; Multi-Floor View</div>
+      </div>
+    </section>
+
+    <footer>
+      <p>100% Free &amp; Open Source · <a id="ftrLink" href="https://github.com/eXv1ru5/TarkovNav">github.com/eXv1ru5/TarkovNav</a></p>
+    </footer>
+  </div>
+
+  <div class="lightbox" id="lightbox" onclick="this.classList.remove('open')">
+    <img id="lightboxImg" src="" alt="Preview" />
+  </div>
+
+  <script>
+    let curLang = "en";
+    function toggleLang() {
+      curLang = curLang === "en" ? "de" : "en";
+      document.getElementById("langToggle").textContent = curLang === "en" ? "DE Deutsch" : "EN English";
+      document.querySelectorAll("[data-" + curLang + "]").forEach(el => {
+        el.innerHTML = el.getAttribute("data-" + curLang);
+      });
+    }
+    function openLightbox(src) {
+      document.getElementById("lightboxImg").src = src;
+      document.getElementById("lightbox").classList.add("open");
+    }
+  </script>
+</body>
+</html>
