@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://exv1ru5.github.io/TarkovNav/sitemap.xml
