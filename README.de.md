@@ -29,6 +29,9 @@
 | **🎒 Intelligente Raid-Packliste** | Sammelt automatisch alle benötigten Schlüssel (inkl. Schlüssel-Spawns & Flohmarkt-Preisen) sowie Quest-Items und Marker für deine aktiven Aufgaben. |
 | **📋 Quest-Dossier & Büchsenmacher** | Schritt-für-Schritt-Guides, Spot-Referenzbilder, Belohnungen und vollständige Einkaufslisten für alle Büchsenmacher-Quests (*Gunsmith*). |
 | **⚡ 1-Klick-Launcher** | Alles läuft über `StartTarkovNav.bat` — automatische Python-/Paket-Installation, zweisprachiger Updater und automatische Fortsetzung abgebrochener Downloads. |
+| **🧭 Karten-Rotation & Navi-Modus** | Drehe jede Karte beliebig nach links/rechts (`↺` / `↻`, pro Karte gespeichert) oder aktiviere den **Navi-Modus**, der die Karte per Screenshot-GPS automatisch in deine Blickrichtung dreht. |
+| **🚌 BTR-Stops, Schalter & Rätsel** | Einblendbare Marker für offizielle BTR-82A-Haltestellen, alle 39 Stromschalter & Alarm-Konsolen sowie Labyrinth-Kammer-Fallen & Rätsel-Werkzeuge. |
+| **💾 100 % Portabel & Auto-Backup** | Alle Quests, Schlüssel, Rotationen, Designs und Einstellungen werden automatisch auf der Festplatte gesichert (`Backups/TarkovNav_State.json`) — einfach Browser wechseln oder den Ordner auf einen anderen PC kopieren. |
 
 ### 📸 Screenshots
 

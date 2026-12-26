@@ -8,8 +8,10 @@ const I18N = {
     factionLabel: "Faction",
     factionAll: "All",
     styleTitle: "Switch between Abstract and Satellite",
+    rotLeftTitle: "Rotate map counter-clockwise (-45°)",
+    rotRightTitle: "Rotate map clockwise (+45°)",
     resetBtn: "⟲ Reset",
-    resetTitle: "Center map view",
+    resetTitle: "Center map & reset rotation (0°)",
     backupBtn: "💾 Backup",
     backupTitle: "Save quests, keys & settings",
     loadBtn: "📂 Load",
@@ -62,8 +64,10 @@ const I18N = {
     factionLabel: "Fraktion",
     factionAll: "Alle",
     styleTitle: "Zwischen Abstrakt und Satellit wechseln",
+    rotLeftTitle: "Karte nach links drehen (-45°)",
+    rotRightTitle: "Karte nach rechts drehen (+45°)",
     resetBtn: "⟲ Reset",
-    resetTitle: "Kartenansicht zentrieren",
+    resetTitle: "Karte zentrieren & Drehung zurücksetzen (0°)",
     backupBtn: "💾 Backup",
     backupTitle: "Quests, Schlüssel & Einstellungen sichern",
     loadBtn: "📂 Laden",
@@ -180,7 +184,9 @@ const state = {
   packCollapsedGroups: new Set(JSON.parse(localStorage.getItem("tq_pack_collapsed") || "[]")),
   collapsedSidebarQuests: new Set(JSON.parse(localStorage.getItem("tq_sidebar_collapsed_quests") || "[]")),
   collapsedSidebarSections: new Set(JSON.parse(localStorage.getItem("tq_collapsed_sidebar_sections") || '["floorSection"]')),
-  zoom: 1, panX: 0, panY: 0, mapWidth: 1000, mapHeight: 1000,
+  zoom: 1, panX: 0, panY: 0, rotation: 0,
+  mapRotations: JSON.parse(localStorage.getItem("tq_map_rotations") || "{}"),
+  mapWidth: 1000, mapHeight: 1000,
   activeViewBox: "0 0 1000 1000",
   isDragging: false, dragStartX: 0, dragStartY: 0
 };
@@ -188,6 +194,7 @@ const els = {
   gameModeToggle: document.getElementById("gameModeToggle"),
   sidebar: document.getElementById("sidebar"), mapSelect: document.getElementById("mapSelect"),
   factionSelect: document.getElementById("factionSelect"), mapStyleToggle: document.getElementById("mapStyleToggle"),
+  rotateLeftBtn: document.getElementById("rotateLeftBtn"), rotateRightBtn: document.getElementById("rotateRightBtn"),
   floorSection: document.getElementById("floorSection"), floorButtons: document.getElementById("floorButtons"),
   hudFloorBar: document.getElementById("hudFloorBar"), langToggle: document.getElementById("langToggle"),
   enterRaidModeBtn: document.getElementById("enterRaidModeBtn"), exitRaidModeBtn: document.getElementById("exitRaidModeBtn"),
@@ -702,6 +709,18 @@ async function init() {
     if (serverBackupData.uiTheme) state.uiTheme = serverBackupData.uiTheme;
     if (serverBackupData.customAccent) state.customAccent = serverBackupData.customAccent;
     if (serverBackupData.currentMapKey) state.currentMapKey = serverBackupData.currentMapKey;
+    if (serverBackupData.mapRotations && typeof serverBackupData.mapRotations === "object") {
+      state.mapRotations = { ...serverBackupData.mapRotations };
+      localStorage.setItem("tq_map_rotations", JSON.stringify(state.mapRotations));
+    }
+    if (serverBackupData.packMapScope) {
+      state.packMapScope = serverBackupData.packMapScope;
+      localStorage.setItem("tq_pack_scope", state.packMapScope);
+    }
+    if (serverBackupData.packGroupBy) {
+      state.packGroupBy = serverBackupData.packGroupBy;
+      localStorage.setItem("tq_pack_group", state.packGroupBy);
+    }
     if (Array.isArray(serverBackupData.hiddenMaps)) state.hiddenMaps = new Set(serverBackupData.hiddenMaps);
     if (Array.isArray(serverBackupData.trackedKeys)) state.trackedKeys = new Map(serverBackupData.trackedKeys);
     if (Array.isArray(serverBackupData.collapsedSidebarQuests)) state.collapsedSidebarQuests = new Set(serverBackupData.collapsedSidebarQuests);
@@ -852,6 +871,7 @@ async function loadMap(mapKey, skipReset = false) {
   const oldPxPerSvg = prevVbW ? ((state.zoom * state.mapWidth) / prevVbW) : 1;
 
   state.currentMapKey = mapKey; els.mapSelect.value = mapKey; savePrefs();
+  if (!sameMap) state.rotation = Number(state.mapRotations[mapKey] || 0);
   const mapObj = state.maps[mapKey];
   if (!mapObj) return;
   const oldBoard = document.getElementById("noMapQuestBoard");
@@ -955,9 +975,75 @@ function applyFloorToSvg(mapObj) {
   }
 }
 
-function resetView() {
+function mapToStage(mx, my) {
+  const cx = (state.mapWidth * state.zoom) * 0.5;
+  const cy = (state.mapHeight * state.zoom) * 0.5;
+  const rad = ((state.rotation || 0) * Math.PI) / 180;
+  const cos = Math.cos(rad), sin = Math.sin(rad);
+  const dx = mx - cx, dy = my - cy;
+  return {
+    x: state.panX + cx + dx * cos - dy * sin,
+    y: state.panY + cy + dx * sin + dy * cos
+  };
+}
+
+function stageToMap(sx, sy) {
+  const cx = (state.mapWidth * state.zoom) * 0.5;
+  const cy = (state.mapHeight * state.zoom) * 0.5;
+  const rad = (-(state.rotation || 0) * Math.PI) / 180;
+  const cos = Math.cos(rad), sin = Math.sin(rad);
+  const dx = sx - (state.panX + cx), dy = sy - (state.panY + cy);
+  return {
+    x: cx + dx * cos - dy * sin,
+    y: cy + dx * sin + dy * cos
+  };
+}
+
+function getWrapperCssTransform(scaleVal) {
+  const rot = state.rotation || 0;
+  if (!rot) {
+    return "translate(" + state.panX + "px, " + state.panY + "px) scale(" + scaleVal + ")";
+  }
+  const cx = (state.mapWidth * state.zoom) * 0.5;
+  const cy = (state.mapHeight * state.zoom) * 0.5;
+  const rad = (rot * Math.PI) / 180;
+  const cos = Math.cos(rad), sin = Math.sin(rad);
+  const tx = state.panX + cx - (cx * cos - cy * sin);
+  const ty = state.panY + cy - (cx * sin + cy * cos);
+  return "translate(" + tx + "px, " + ty + "px) rotate(" + rot + "deg) scale(" + scaleVal + ")";
+}
+
+function setMapRotation(newDeg, keepCenter = true) {
+  const normDeg = ((Number(newDeg) % 360) + 360) % 360;
+  const stageW = els.mapStage.clientWidth || (window.innerWidth - 390);
+  const stageH = els.mapStage.clientHeight || window.innerHeight;
+  const oldCenterMap = keepCenter ? stageToMap(stageW * 0.5, stageH * 0.5) : null;
+
+  state.rotation = normDeg;
+  state.mapRotations[state.currentMapKey] = normDeg;
+  localStorage.setItem("tq_map_rotations", JSON.stringify(state.mapRotations));
+  if (typeof triggerServerAutoBackup === "function") triggerServerAutoBackup();
+
+  if (oldCenterMap) {
+    const newCenterStage = mapToStage(oldCenterMap.x, oldCenterMap.y);
+    state.panX += (stageW * 0.5 - newCenterStage.x);
+    state.panY += (stageH * 0.5 - newCenterStage.y);
+  }
+  applyTransform();
+}
+
+function resetView(resetRot = false) {
+  if (resetRot) {
+    state.rotation = 0;
+    state.mapRotations[state.currentMapKey] = 0;
+    localStorage.setItem("tq_map_rotations", JSON.stringify(state.mapRotations));
+    if (typeof triggerServerAutoBackup === "function") triggerServerAutoBackup();
+  }
   const stageW = els.mapStage.clientWidth || (window.innerWidth - 390), stageH = els.mapStage.clientHeight || window.innerHeight;
-  state.zoom = Math.max(Math.min((stageW - 60) / state.mapWidth, (stageH - 60) / state.mapHeight), 0.1);
+  const rad = ((state.rotation || 0) * Math.PI) / 180;
+  const rotW = Math.abs(state.mapWidth * Math.cos(rad)) + Math.abs(state.mapHeight * Math.sin(rad));
+  const rotH = Math.abs(state.mapWidth * Math.sin(rad)) + Math.abs(state.mapHeight * Math.cos(rad));
+  state.zoom = Math.max(Math.min((stageW - 60) / (rotW || 1000), (stageH - 60) / (rotH || 1000)), 0.1);
   state.panX = (stageW - state.mapWidth * state.zoom) / 2;
   state.panY = (stageH - state.mapHeight * state.zoom) / 2;
   applyTransform();
@@ -971,19 +1057,19 @@ function updateMarkerPositions() {
   for (const pin of layer.children) {
     const px = Number(pin.dataset.px), py = Number(pin.dataset.py);
     const ox = Number(pin.dataset.ox || 0), oy = Number(pin.dataset.oy || 0);
-    const sx = state.panX + ((px - vbX) / vbW) * state.mapWidth * state.zoom - ox;
-    const sy = state.panY + ((py - vbY) / vbH) * state.mapHeight * state.zoom - oy;
-    pin.style.transform = "translate(" + sx + "px, " + sy + "px)";
+    const mx = ((px - vbX) / vbW) * state.mapWidth * state.zoom;
+    const my = ((py - vbY) / vbH) * state.mapHeight * state.zoom;
+    const pt = mapToStage(mx, my);
+    pin.style.transform = "translate(" + (pt.x - ox) + "px, " + (pt.y - oy) + "px)";
   }
 }
 
 let sharpTimer = null;
 function applyTransform() {
   const curW = parseFloat(els.panZoomWrapper.style.width) || state.mapWidth;
-  const curH = parseFloat(els.panZoomWrapper.style.height) || state.mapHeight;
   const curScaleX = (state.mapWidth * state.zoom) / curW;
   els.panZoomWrapper.style.transformOrigin = "0 0";
-  els.panZoomWrapper.style.transform = "translate(" + state.panX + "px, " + state.panY + "px) scale(" + curScaleX + ")";
+  els.panZoomWrapper.style.transform = getWrapperCssTransform(curScaleX);
 
   clearTimeout(sharpTimer);
   sharpTimer = setTimeout(() => {
@@ -995,7 +1081,7 @@ function applyTransform() {
     els.panZoomWrapper.style.height = h + "px";
     els.mapContainer.style.width = w + "px";
     els.mapContainer.style.height = h + "px";
-    els.panZoomWrapper.style.transform = "translate(" + state.panX + "px, " + state.panY + "px) scale(" + remScale + ")";
+    els.panZoomWrapper.style.transform = getWrapperCssTransform(remScale);
   }, 20);
 
   updateMarkerPositions();
@@ -1767,11 +1853,11 @@ function ensurePacklistControls() {
     const row = document.createElement("div"); row.style.cssText = "display:flex;gap:4px;";
     const scopeBtn = document.createElement("button"); scopeBtn.id = "packScopeToggleBtn"; scopeBtn.className = "btn-small";
     scopeBtn.style.cssText = "flex:1;font-size:0.72rem;padding:4px 6px;background:#1e293b;border:1px solid #334155;color:#cbd5e1;";
-    scopeBtn.onclick = () => { state.packMapScope = state.packMapScope === "current" ? "all" : "current"; localStorage.setItem("tq_pack_scope", state.packMapScope); renderPacklist(); };
+    scopeBtn.onclick = () => { state.packMapScope = state.packMapScope === "current" ? "all" : "current"; localStorage.setItem("tq_pack_scope", state.packMapScope); triggerServerAutoBackup(); renderPacklist(); };
 
     const groupBtn = document.createElement("button"); groupBtn.id = "packGroupToggleBtn"; groupBtn.className = "btn-small";
     groupBtn.style.cssText = "flex:1;font-size:0.72rem;padding:4px 6px;background:#1e293b;border:1px solid #334155;color:#38bdf8;";
-    groupBtn.onclick = () => { state.packGroupBy = state.packGroupBy === "map" ? "quest" : "map"; localStorage.setItem("tq_pack_group", state.packGroupBy); renderPacklist(); };
+    groupBtn.onclick = () => { state.packGroupBy = state.packGroupBy === "map" ? "quest" : "map"; localStorage.setItem("tq_pack_group", state.packGroupBy); triggerServerAutoBackup(); renderPacklist(); };
 
     row.appendChild(scopeBtn); row.appendChild(groupBtn);
     bar.appendChild(inp); bar.appendChild(row);
@@ -2558,7 +2644,7 @@ function renderMarkers() {
   if (liveSyncState.gpsEnabled && gps && gps.mapKey === state.currentMapKey) {
     const gPx = useSat && gps.sat_px !== null ? gps.sat_px : gps.px;
     const gPy = useSat && gps.sat_py !== null ? gps.sat_py : gps.py;
-    const gAng = useSat && gps.angleSat !== null ? gps.angleSat : (gps.angleAbs || 0);
+    const gAng = ((useSat && gps.angleSat !== null ? gps.angleSat : (gps.angleAbs || 0)) + (state.rotation || 0)) % 360;
     if (gPx !== null && gPy !== null && !isNaN(gPx) && !isNaN(gPy)) {
       const isPinging = gps.pingUntil && Date.now() < gps.pingUntil;
       const pingRing = isPinging
@@ -2787,7 +2873,9 @@ function setupEvents() {
     if (els.packlistHud) { els.packlistHud.classList.remove("collapsed"); if (els.packlistToggleIcon) els.packlistToggleIcon.textContent = "▼"; }
     setTimeout(resetView, 220);
   };
-  els.resetViewBtn.onclick = resetView;
+  if (els.rotateLeftBtn) els.rotateLeftBtn.onclick = () => setMapRotation((state.rotation || 0) - 45);
+  if (els.rotateRightBtn) els.rotateRightBtn.onclick = () => setMapRotation((state.rotation || 0) + 45);
+  els.resetViewBtn.onclick = () => resetView(true);
   els.closeDetailBtn.onclick = () => els.detailCard.classList.add("hidden");
   els.questSearch.oninput = renderQuestList; els.traderFilter.onchange = renderQuestList;
   els.onlySelectedQuests.onchange = () => { savePrefs(); renderQuestList(); };
@@ -2802,8 +2890,12 @@ function setupEvents() {
     const fitZoom = Math.min((rect.width - 60) / (state.mapWidth || 1000), (rect.height - 60) / (state.mapHeight || 1000));
     const minZoom = Math.max(fitZoom * 0.85, 0.08);
     const newZoom = Math.min(Math.max((state.zoom || 1) * (e.deltaY < 0 ? 1.25 : 0.8), minZoom), 80);
+    const mapPtBefore = stageToMap(mouseX, mouseY);
     const scaleRatio = newZoom / (state.zoom || 1);
-    state.panX = mouseX - (mouseX - state.panX) * scaleRatio; state.panY = mouseY - (mouseY - state.panY) * scaleRatio; state.zoom = newZoom;
+    state.zoom = newZoom;
+    const stagePtAfter = mapToStage(mapPtBefore.x * scaleRatio, mapPtBefore.y * scaleRatio);
+    state.panX += (mouseX - stagePtAfter.x);
+    state.panY += (mouseY - stagePtAfter.y);
     applyTransform();
   }, { passive: false });
 
@@ -2830,9 +2922,8 @@ function setupEvents() {
       if (pin.style.opacity === "0.45") continue;
       const px = Number(pin.dataset.px), py = Number(pin.dataset.py);
       if (isNaN(px) || isNaN(py)) continue;
-      const pinStageX = state.panX + ((px - vbX) / vbW) * state.mapWidth * state.zoom;
-      const pinStageY = state.panY + ((py - vbY) / vbH) * state.mapHeight * state.zoom;
-      const d = Math.hypot(clickStageX - pinStageX, clickStageY - pinStageY);
+      const pinPt = mapToStage(((px - vbX) / vbW) * state.mapWidth * state.zoom, ((py - vbY) / vbH) * state.mapHeight * state.zoom);
+      const d = Math.hypot(clickStageX - pinPt.x, clickStageY - pinPt.y);
       if (d < bestDist) { bestDist = d; bestPin = pin; }
     }
     if (bestPin) {
@@ -2844,7 +2935,9 @@ function setupEvents() {
     if (state.isDragging) {
       state.panX = e.clientX - state.dragStartX;
       state.panY = e.clientY - state.dragStartY;
-      els.panZoomWrapper.style.transform = els.panZoomWrapper.style.transform.replace(/translate\([^)]+\)/, "translate(" + state.panX + "px, " + state.panY + "px)");
+      const curW = parseFloat(els.panZoomWrapper.style.width) || state.mapWidth;
+      const curScaleX = (state.mapWidth * state.zoom) / curW;
+      els.panZoomWrapper.style.transform = getWrapperCssTransform(curScaleX);
       updateMarkerPositions();
     }
   });
@@ -2927,6 +3020,7 @@ const liveSyncState = {
   gpsEnabled: localStorage.getItem("tq_sync_gps") !== "false",
   gpsAutoCenter: localStorage.getItem("tq_sync_gps_center") === "true",
   gpsAutoZoom: localStorage.getItem("tq_sync_gps_zoom") === "true",
+  gpsAutoRotate: localStorage.getItem("tq_sync_gps_rotate") === "true",
   deleteScreenshots: localStorage.getItem("tq_sync_del_ss") === "true",
   autoBackup: localStorage.getItem("tq_sync_autobackup") !== "false",
   autoLoadBackup: localStorage.getItem("tq_sync_autoload_backup") !== "false",
@@ -2952,6 +3046,8 @@ function buildBackupPayload() {
     lang: state.lang, faction: state.faction, mapStyle: state.mapStyle, satZoom: state.satZoom,
     itemIconSize: state.itemIconSize, uiTheme: state.uiTheme, customAccent: state.customAccent,
     hiddenMaps: [...state.hiddenMaps], currentMapKey: state.currentMapKey,
+    mapRotations: { ...(state.mapRotations || {}) },
+    packMapScope: state.packMapScope, packGroupBy: state.packGroupBy,
     pve: state._serverModes.pve || emptyMode,
     pvp: state._serverModes.pvp || emptyMode,
     selectedQuests: [...state.selectedQuests], completedQuests: [...state.completedQuests],
@@ -2969,6 +3065,7 @@ function buildBackupPayload() {
       gpsEnabled: liveSyncState.gpsEnabled,
       gpsAutoCenter: liveSyncState.gpsAutoCenter,
       gpsAutoZoom: liveSyncState.gpsAutoZoom,
+      gpsAutoRotate: liveSyncState.gpsAutoRotate,
       deleteScreenshots: liveSyncState.deleteScreenshots,
       autoBackup: liveSyncState.autoBackup,
       autoLoadBackup: liveSyncState.autoLoadBackup
@@ -3055,6 +3152,7 @@ async function applyBackupObject(data, silent = false) {
     localStorage.setItem("tq_sync_gps", String(liveSyncState.gpsEnabled));
     localStorage.setItem("tq_sync_gps_center", String(liveSyncState.gpsAutoCenter));
     localStorage.setItem("tq_sync_gps_zoom", String(liveSyncState.gpsAutoZoom));
+    localStorage.setItem("tq_sync_gps_rotate", String(liveSyncState.gpsAutoRotate));
     localStorage.setItem("tq_sync_del_ss", String(liveSyncState.deleteScreenshots));
     localStorage.setItem("tq_sync_autobackup", String(liveSyncState.autoBackup));
     localStorage.setItem("tq_sync_autoload_backup", String(liveSyncState.autoLoadBackup));
@@ -3062,6 +3160,18 @@ async function applyBackupObject(data, silent = false) {
     if (oldSyncBox) { oldSyncBox.remove(); ensureLiveSyncSettingsUI(); }
   }
   if (Array.isArray(data.hiddenMaps)) state.hiddenMaps = new Set(data.hiddenMaps);
+  if (data.mapRotations && typeof data.mapRotations === "object") {
+    state.mapRotations = { ...data.mapRotations };
+    localStorage.setItem("tq_map_rotations", JSON.stringify(state.mapRotations));
+  }
+  if (data.packMapScope) {
+    state.packMapScope = data.packMapScope;
+    localStorage.setItem("tq_pack_scope", state.packMapScope);
+  }
+  if (data.packGroupBy) {
+    state.packGroupBy = data.packGroupBy;
+    localStorage.setItem("tq_pack_group", state.packGroupBy);
+  }
   for (const m of ["pve", "pvp"]) {
     if (data[m] && typeof data[m] === "object") {
       localStorage.setItem("tq_selected_quests_" + m, JSON.stringify(data[m].selectedQuests || []));
@@ -3183,6 +3293,7 @@ function ensureLiveSyncSettingsUI() {
         '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncGps"> ' + (isDe ? 'Position per Screenshot-Taste (Druck) zeigen' : 'Show position via PrintScreen key') + '</label>' +
         '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncGpsCenter"> ' + (isDe ? 'Karte automatisch auf GPS-Punkt zentrieren' : 'Auto-center map on new GPS point') + '</label>' +
         '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncGpsZoom"> ' + (isDe ? 'Automatisch auf GPS-Punkt heranzoomen' : 'Auto-zoom in on GPS position') + '</label>' +
+        '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncGpsRotate"> ' + (isDe ? '🧭 Navi-Modus: Karte in Blickrichtung drehen' : '🧭 Navi Mode: Rotate map to look direction') + '</label>' +
         '<label class="toggle-item"><input type="checkbox" id="chkLiveSyncDelSs"> ' + (isDe ? 'Screenshot-Datei nach Erkennung löschen' : 'Auto-delete screenshot after detection') + '</label>' +
       '</div>' +
       '<div style="background:#0b0e14;border:1px solid #1e293b;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:7px;">' +
@@ -3209,13 +3320,14 @@ function ensureLiveSyncSettingsUI() {
   const chkEn = document.getElementById("chkLiveSyncEnabled"), chkMap = document.getElementById("chkLiveSyncAutoMap");
   const chkFac = document.getElementById("chkLiveSyncAutoFaction"), chkRaid = document.getElementById("chkLiveSyncAutoRaidMode");
   const chkGps = document.getElementById("chkLiveSyncGps"), chkGpsCen = document.getElementById("chkLiveSyncGpsCenter");
-  const chkGpsZoom = document.getElementById("chkLiveSyncGpsZoom");
+  const chkGpsZoom = document.getElementById("chkLiveSyncGpsZoom"), chkGpsRot = document.getElementById("chkLiveSyncGpsRotate");
   const chkDelSs = document.getElementById("chkLiveSyncDelSs"), chkAutoB = document.getElementById("chkAutoBackupEnabled");
   const chkAutoL = document.getElementById("chkAutoLoadBackupEnabled"), inpDir = document.getElementById("inpLiveSyncCustomDir");
 
   chkEn.checked = liveSyncState.enabled; chkMap.checked = liveSyncState.autoMap; chkFac.checked = liveSyncState.autoFaction;
   chkRaid.checked = liveSyncState.autoRaidMode; chkGps.checked = liveSyncState.gpsEnabled;
   chkGpsCen.checked = liveSyncState.gpsAutoCenter; if (chkGpsZoom) chkGpsZoom.checked = liveSyncState.gpsAutoZoom;
+  if (chkGpsRot) chkGpsRot.checked = liveSyncState.gpsAutoRotate;
   chkDelSs.checked = liveSyncState.deleteScreenshots;
   chkAutoB.checked = liveSyncState.autoBackup; chkAutoL.checked = liveSyncState.autoLoadBackup;
 
@@ -3226,6 +3338,7 @@ function ensureLiveSyncSettingsUI() {
   chkGps.onchange = () => { liveSyncState.gpsEnabled = chkGps.checked; localStorage.setItem("tq_sync_gps", String(chkGps.checked)); triggerServerAutoBackup(); if (!chkGps.checked) { liveSyncState.currentGps = null; renderMarkers(); } };
   chkGpsCen.onchange = () => { liveSyncState.gpsAutoCenter = chkGpsCen.checked; localStorage.setItem("tq_sync_gps_center", String(chkGpsCen.checked)); triggerServerAutoBackup(); };
   if (chkGpsZoom) chkGpsZoom.onchange = () => { liveSyncState.gpsAutoZoom = chkGpsZoom.checked; localStorage.setItem("tq_sync_gps_zoom", String(chkGpsZoom.checked)); triggerServerAutoBackup(); };
+  if (chkGpsRot) chkGpsRot.onchange = () => { liveSyncState.gpsAutoRotate = chkGpsRot.checked; localStorage.setItem("tq_sync_gps_rotate", String(chkGpsRot.checked)); triggerServerAutoBackup(); };
   chkDelSs.onchange = () => { liveSyncState.deleteScreenshots = chkDelSs.checked; localStorage.setItem("tq_sync_del_ss", String(chkDelSs.checked)); triggerServerAutoBackup(); };
   chkAutoB.onchange = () => { liveSyncState.autoBackup = chkAutoB.checked; localStorage.setItem("tq_sync_autobackup", String(chkAutoB.checked)); if (chkAutoB.checked) triggerServerAutoBackup(); };
   chkAutoL.onchange = () => { liveSyncState.autoLoadBackup = chkAutoL.checked; localStorage.setItem("tq_sync_autoload_backup", String(chkAutoL.checked)); triggerServerAutoBackup(); };
@@ -3354,14 +3467,21 @@ function centerOnGpsPoint(gps, forceZoom = false) {
   const uSat = isSatActive(state.maps[state.currentMapKey]);
   const gPx = uSat && gps.sat_px !== null ? gps.sat_px : gps.px;
   const gPy = uSat && gps.sat_py !== null ? gps.sat_py : gps.py;
+  const gAng = uSat && gps.angleSat !== null ? gps.angleSat : (gps.angleAbs || 0);
   if (gPx === null || gPy === null || isNaN(gPx) || isNaN(gPy)) return;
+  if (liveSyncState.gpsAutoRotate) {
+    state.rotation = (((-gAng) % 360) + 360) % 360;
+  }
   const vb = (state.activeViewBox || "0 0 1000 1000").trim().split(/[\s,]+/).map(Number);
   const stageW = els.mapStage.clientWidth || (window.innerWidth - 390), stageH = els.mapStage.clientHeight || window.innerHeight;
   if (forceZoom || liveSyncState.gpsAutoZoom) {
     state.zoom = Math.max(state.zoom, 2.8);
   }
-  state.panX = stageW * 0.5 - ((gPx - (vb.at(0) || 0)) / (vb.at(2) || 1000)) * state.mapWidth * state.zoom;
-  state.panY = stageH * 0.5 - ((gPy - (vb.at(1) || 0)) / (vb.at(3) || 1000)) * state.mapHeight * state.zoom;
+  const mx = ((gPx - (vb.at(0) || 0)) / (vb.at(2) || 1000)) * state.mapWidth * state.zoom;
+  const my = ((gPy - (vb.at(1) || 0)) / (vb.at(3) || 1000)) * state.mapHeight * state.zoom;
+  const stagePt = mapToStage(mx, my);
+  state.panX += (stageW * 0.5 - stagePt.x);
+  state.panY += (stageH * 0.5 - stagePt.y);
   applyTransform();
 }
 
@@ -3540,7 +3660,13 @@ async function pollTarkovLiveSync(forceApply = false) {
           const tgtFl = (gpsObj.floor === "Ground_Level" || gpsObj.floor === "Ground_Floor") ? defFl : gpsObj.floor;
           if ((mObj?.floors || new Array()).includes(tgtFl) || tgtFl === defFl) selectFloor(tgtFl);
         }
-        if (liveSyncState.gpsAutoCenter || liveSyncState.gpsAutoZoom) centerOnGpsPoint(gpsObj);
+        if (liveSyncState.gpsAutoRotate && !liveSyncState.gpsAutoCenter && !liveSyncState.gpsAutoZoom) {
+          const uSat = isSatActive(state.maps[state.currentMapKey]);
+          const gAng = uSat && gpsObj.angleSat !== null ? gpsObj.angleSat : (gpsObj.angleAbs || 0);
+          setMapRotation(-gAng, true);
+        } else if (liveSyncState.gpsAutoCenter || liveSyncState.gpsAutoZoom || liveSyncState.gpsAutoRotate) {
+          centerOnGpsPoint(gpsObj);
+        }
         changed = true;
       }
     }

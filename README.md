@@ -29,6 +29,9 @@
 | **🎒 Smart Raid Packlist** | Automatically aggregates required keys (including key-spawn locations & Flea Market prices) plus quest items/markers for your active tasks. |
 | **📋 Quest Dossier & Gunsmith** | Full step-by-step guides, spot reference photos, rewards, and complete Gunsmith weapon attachment shopping tables. |
 | **⚡ 1-Click Launcher** | Everything runs through `StartTarkovNav.bat` — automatic Python/package setup, bilingual updater, and auto-resume for interrupted downloads. |
+| **🧭 Map Rotation & Navi Mode** | Rotate any map left/right (`↺` / `↻`, saved per map) or enable **Navi Mode** to auto-rotate the map toward your live GPS look direction after taking a screenshot. |
+| **🚌 BTR Stops, Switches & Puzzles** | Toggleable pins for official BTR-82A stops, all 39 power levers & alarm switches, and Labyrinth spawn chamber traps & puzzle tool locations. |
+| **💾 100% Portable & Auto-Backup** | Every quest, key, rotation, theme, and setting is automatically saved to disk (`Backups/TarkovNav_State.json`) — switch browsers anytime or copy the folder to another PC. |
 
 ### 📸 Screenshots
 
