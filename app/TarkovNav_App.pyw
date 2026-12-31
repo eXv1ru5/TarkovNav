@@ -16,6 +16,11 @@ except Exception:
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(APP_DIR) if os.path.basename(APP_DIR).lower() == "app" else APP_DIR
 os.chdir(APP_DIR)
+try:
+    import self_update
+    self_update.migrate_legacy_layout()
+except Exception:
+    pass
 
 ICO_PATH = os.path.join(APP_DIR, "tarkovnav.ico")
 MASTER_PVE = os.path.join(APP_DIR, "Tarkov_Map_Daten", "tarkov_master_maps_pve.json")

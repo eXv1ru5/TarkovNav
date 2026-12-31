@@ -24,8 +24,9 @@ If Not fso.FileExists(depsFlag) Then
     needDeps = (sh.Run("cmd /c " & pyCmd & " -c ""import bs4, curl_cffi, webview"" >nul 2>&1", 0, True) <> 0)
     If needDeps Then
         sh.Run "cmd /c " & pyCmd & " -m pip install -r requirements.txt >nul 2>&1", 0, True
+        needDeps = (sh.Run("cmd /c " & pyCmd & " -c ""import bs4, curl_cffi, webview"" >nul 2>&1", 0, True) <> 0)
     End If
-    fso.CreateTextFile(depsFlag, True).Close
+    If Not needDeps Then fso.CreateTextFile(depsFlag, True).Close
 End If
 
 ' Exakten Pfad zur pythonw.exe ermitteln (funktioniert immer ohne Terminal!)
