@@ -8,12 +8,13 @@ import urllib.request
 import zipfile
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT_DIR = os.path.dirname(BASE_DIR) if os.path.basename(BASE_DIR).lower() == "app" else BASE_DIR
 LOCAL_VER_FILE = os.path.join(BASE_DIR, "version.json")
 
-RAW_VER_URL = "https://" + "raw.githubusercontent." + "com/eXv1ru5/TarkovNav/main/version.json"
+RAW_VER_URL = "https://" + "raw.githubusercontent." + "com/eXv1ru5/TarkovNav/main/app/version.json"
 ZIP_URL = "https://" + "github." + "com/eXv1ru5/TarkovNav/archive/refs/heads/main.zip"
 
-ALLOWED_EXTS = (".py", ".html", ".js", ".css", ".bat", ".md", ".txt")
+ALLOWED_EXTS = (".py", ".pyw", ".vbs", ".ico", ".html", ".js", ".css", ".bat", ".md", ".txt")
 ALLOWED_NAMES = ("LICENSE", ".gitignore", "version.json")
 
 def get_local_version():
@@ -52,12 +53,13 @@ def apply_zip_update():
             rel_path = parts[1].replace("/", os.sep)
             fname = os.path.basename(rel_path)
 
-            if rel_path.startswith(("Tarkov_Map_Daten", "Tarkov_Quest_Bilder", "Logs", "Backups", ".git")):
+            check_rel = rel_path[4:] if rel_path.startswith("app" + os.sep) else rel_path
+            if check_rel.startswith(("Tarkov_Map_Daten", "Tarkov_Quest_Bilder", "Logs", "Backups", ".git")):
                 continue
             if not (fname.lower().endswith(ALLOWED_EXTS) or fname in ALLOWED_NAMES):
                 continue
 
-            dst = os.path.join(BASE_DIR, rel_path)
+            dst = os.path.join(ROOT_DIR, rel_path) if (rel_path.startswith("app" + os.sep) or os.path.basename(rel_path) in ("TarkovNav.vbs", "README.md", "README.de.md", "LICENSE")) else os.path.join(BASE_DIR, rel_path)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             with open(dst, "wb") as f:
                 f.write(zf.read(member))
@@ -85,6 +87,18 @@ def main():
     local_ver = get_local_version()
     if local_ver >= remote_ver:
         return 0
+
+    if "--check-only" in sys.argv:
+        print(f"UPDATE_AVAILABLE|{local_ver}|{remote_ver}")
+        return 10
+
+    if "--auto-yes" in sys.argv:
+        try:
+            apply_zip_update()
+            return 2
+        except Exception as exc:
+            print(f"[!] Update failed: {exc}\n")
+            return 1
 
     print(f"\n{RED}=============================================================={RESET}")
     print(f"{RED}  New TarkovNav version available! ({remote_ver}){RESET}")

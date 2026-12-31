@@ -22,15 +22,17 @@
 
 | Feature | Description |
 | :--- | :--- |
-| **🗺️ 2D & Satellite Maps** | Switch seamlessly between clean multi-floor SVG blueprints and high-resolution satellite maps (`Zoom 3` to `Zoom 6`). |
-| **🔄 Automatic Live-Sync** | Reads your local Escape from Tarkov log files in real time to activate accepted quests, check off completed objectives/markers, and switch to your active raid map & faction (`PMC` / `Scav`). |
+| **🖥️ Standalone Desktop App** | Launches cleanly via **`TarkovNav.vbs`** in its own dedicated window (or browser) with system tray support, built-in first-run setup wizard, and zero clutter (`http://127.0.0.1:47820`). |
+| **🗺️ 2D & Satellite Maps** | Switch seamlessly between clean multi-floor SVG blueprints and high-resolution satellite maps (`Zoom 3` to `Zoom 6`), including **Winter Customs** and **Icebreaker (13 Decks)**. |
+| **🔄 Automatic Live-Sync** | Reads your local Escape from Tarkov log files in real time to activate accepted quests, check off completed objectives/markers, and switch to your active raid map, faction (`PMC` / `Scav`), and Raid Mode. |
 | **⚔️ PvE & PvP Switch** | Automatically detects your active game mode from Tarkov logs or lets you toggle anytime between **PvE** and **PvP** with separate quest progress, Flea Market prices, and boss spawn rates. |
 | **📍 Screenshot GPS** | Take an in-game screenshot (`PrintScreen` by default, or your custom screenshot keybind) to display your exact coordinates, floor level, and viewing direction directly on the map. |
-| **🎒 Smart Raid Packlist** | Automatically aggregates required keys (including key-spawn locations & Flea Market prices) plus quest items/markers for your active tasks. |
+| **📱 Phone / Tablet 2nd Screen** | Opt-in Wi-Fi Companion (`mobile.html`) via built-in **offline QR code** — full touch map, live GPS, two-way quest & packlist sync, quest dossiers, and custom UI themes without any cloud account. |
+| **🎒 Smart Raid Packlist** | Automatically aggregates required keys (with spawn & door locators + Flea Market prices) plus quest items/markers for your active tasks. |
 | **📋 Quest Dossier & Gunsmith** | Full step-by-step guides, spot reference photos, rewards, and complete Gunsmith weapon attachment shopping tables. |
-| **⚡ 1-Click Launcher** | Everything runs through `StartTarkovNav.bat` — automatic Python/package setup, bilingual updater, and auto-resume for interrupted downloads. |
+| **🔄 In-App Patch & Wipe Updater** | Update maps, quests, wiki guides, and satellite tiles directly inside **Settings (`⚙️`) → System & Updates** with live progress and smart tile-signature detection. |
 | **🧭 Map Rotation & Navi Mode** | Rotate any map left/right (`↺` / `↻`, saved per map) or enable **Navi Mode** to auto-rotate the map toward your live GPS look direction after taking a screenshot. |
-| **🚌 BTR Stops, Switches & Puzzles** | Toggleable pins for official BTR-82A stops, all 39 power levers & alarm switches, and Labyrinth spawn chamber traps & puzzle tool locations. |
+| **🚌 BTR Stops, Switches & Puzzles** | Toggleable pins for official BTR-82A stops, all 39 power levers & alarm switches, seasonal BattlePass documents, and Labyrinth spawn chamber traps & puzzle tool locations. |
 | **💾 100% Portable & Auto-Backup** | Every quest, key, rotation, theme, and setting is automatically saved to disk (`Backups/TarkovNav_State.json`) — switch browsers anytime or copy the folder to another PC. |
 
 ### 📸 Screenshots
@@ -45,28 +47,28 @@
 
 ## 🚀 Quick Start (Windows)
 
-1. **Download** this repository via **`Code` → `Download ZIP`** and extract it to any folder on your PC.
-2. Double-click **`StartTarkovNav.bat`**.
-   * **Zero-Config Setup:** If Python or required packages are missing, the launcher installs them automatically.
-   * **Interactive Setup:** Choose your preferred language (`EN` / `DE`) and satellite map quality tier(s) (`1`–`4` or `all`).
+1. **Download** this repository via **`Code` → `Download ZIP`** (or from **[Releases](../../releases)**) and extract it to any folder on your PC.
+2. Double-click **`TarkovNav.vbs`** *(or `StartTarkovNav.bat` if you prefer console output)*.
+   * **Zero-Config Setup Wizard:** If Python, required packages, or map data are missing on first launch, the built-in setup window installs everything automatically.
+   * **Interactive Choice:** Choose your preferred language (`EN` / `DE`) and satellite map quality tier(s) (`1`–`4` or `all`).
    * **Automatic Downloads:** Map vectors, coordinates, quest data (PvE & PvP), and spot reference photos are fetched and linked automatically.
-3. Your browser opens automatically at **`http://localhost:8000`** *(switch UI language and PvE/PvP mode anytime via the top-right toggles)*.
+3. **TarkovNav** opens automatically in its app window at **`http://127.0.0.1:47820`** *(optional: create a Desktop shortcut anytime via Settings → System & Updates)*.
 
 > [!TIP]
 > **Updating after a Tarkov Patch or Wipe:**  
-> No terminal commands needed! Simply double-click **`StartTarkovNav.bat`** and press **`[U]`** within 3 seconds to open the bilingual update menu.
+> Open **Settings (`⚙️`) → System & Updates** inside TarkovNav and click **`Update Maps, Quests & Data`**
 
 > [!NOTE]
-> **Seasonal & Event Markers (e.g., BP Docs):**  
-> Seasonal or event-specific map markers can be toggled on and off anytime via the map filter checkboxes in the left sidebar.
+> **Phone / Tablet Second-Screen Companion:**  
+> By default, TarkovNav binds strictly to `127.0.0.1` so Windows Firewall never interrupts normal PC usage. To use your phone or tablet on the same Wi-Fi, open **Settings (`⚙️`) → Phone (2nd Screen)**, enable Wi-Fi access, and scan the offline QR code.
 
 ---
 
 ## ⚙️ Configuration & Troubleshooting
 
-* **Custom Tarkov Installation Path:** TarkovNav auto-detects standard Escape from Tarkov `Logs` and `Screenshots` folders. If your game is installed on another drive, open the **Settings (`⚙️`)** inside TarkovNav to set custom paths.
+* **Custom Tarkov Installation Path:** TarkovNav auto-detects standard Escape from Tarkov `Logs` and `Screenshots` folders. If your game is installed on another drive, open **Settings (`⚙️`) → Live-Sync & GPS** to set custom paths.
 * **Privacy-Safe Diagnostic Logs:** TarkovNav writes a local log file to **`Logs/tarkovnav.log`** (Windows usernames and personal paths are automatically anonymized). Please attach this file if you open a GitHub Issue.
-* **Interrupted Image Downloads:** If a download is ever interrupted or rate-limited, `StartTarkovNav.bat` automatically detects missing quest images on the next launch and resumes downloading them.
+* **Interrupted Image Downloads:** If a download is ever interrupted or rate-limited, TarkovNav automatically detects missing quest images or satellite tiles on the next update and resumes downloading them.
 
 ---
 

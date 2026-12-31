@@ -13,6 +13,7 @@ desktop.ini
 .log_history_cache.json
 .release_state.json
 .update_state.json
+.deps_ok
 Backups/
 Logs/
 
@@ -25,21 +26,9 @@ tarkov_wiki_quests.json
 
 # Heruntergeladene Karten, Bilder & generierte Master-JSON
 Tarkov_Quest_Bilder/
-Tarkov_Map_Daten/*
-!Tarkov_Map_Daten/bp_manual_links.json
-!Tarkov_Map_Daten/bp_img_descriptions.json
-!Tarkov_Map_Daten/auto_translations_de.json
-
-# Lokale Release-/Packer-Skripte & Archive
-pack_release.py
-pack_update.py
-prepare_github_release.py
-*.7z*
-*.zip
-
-# Test Simulator
-test_simulator.py
-StartTestSimulator.bat
-_Test_Sandbox/
+app/Tarkov_Map_Daten/*
+!app/Tarkov_Map_Daten/bp_manual_links.json
+!app/Tarkov_Map_Daten/bp_img_descriptions.json
+!app/Tarkov_Map_Daten/auto_translations_de.json
 
 !docs/index.html

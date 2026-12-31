@@ -1,0 +1,1435 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="theme-color" content="#0b0b0e" />
+<link rel="manifest" href="/manifest.json" />
+<link rel="icon" href="/tarkovnav.ico" />
+<title>TarkovNav Companion</title>
+<style>
+  :root {
+    --accent: #c82828;
+    --accent-rgb: 200, 40, 40;
+    --bg: #060608;
+    --panel: #0b0b0e;
+    --card: #111116;
+    --border: #231517;
+    --text: #cbd5e1;
+    --dim: #7c8594;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .app { display: flex; flex-direction: column; width: 100%; height: 100%; }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border);
+    flex-shrink: 0; z-index: 20;
+  }
+  .brand { font-weight: 800; font-size: 0.96rem; display: inline-flex; align-items: center; gap: 0; white-space: nowrap; }
+  .brand span { color: var(--accent); }
+  .pill {
+    font-size: 0.74rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--border);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60vw;
+  }
+  .pill.inraid { border-color: #22c55e; color: #4ade80; }
+  .mapbar {
+    display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    overflow-x: auto; flex-shrink: 0; z-index: 15;
+  }
+  select, input[type="text"], button {
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 10px; font-size: 0.8rem; font-weight: 600;
+  }
+  select { max-width: 42vw; }
+  button.active, button.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .views { flex: 1; position: relative; overflow: hidden; }
+  .view { position: absolute; inset: 0; display: none; overflow: hidden; }
+  .view.active { display: flex; flex-direction: column; }
+  #mapStage { flex: 1; position: relative; overflow: hidden; touch-action: none; background: #050507; }
+  #panWrap { position: absolute; top: 0; left: 0; transform-origin: 0 0; will-change: transform; }
+  #baseSvgLayer { position: absolute; inset: 0; pointer-events: none; }
+  #markerLayer { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
+  .pin { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 4px; pointer-events: auto; cursor: pointer; }
+  .pin-lbl {
+    background: rgba(10, 12, 16, 0.9); border: 1px solid rgba(0, 0, 0, 0.95);
+    padding: 2px 5px; border-radius: 4px; font-size: 10px; font-weight: 700; white-space: nowrap;
+  }
+  .floor-strip {
+    position: absolute; top: 8px; left: 8px; right: 8px; z-index: 18;
+    display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px;
+  }
+  .floor-strip button { padding: 5px 10px; font-size: 0.76rem; flex-shrink: 0; background: rgba(11,11,14,0.92); }
+  .floor-strip button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .fab-col {
+    position: absolute; right: 10px; bottom: 12px; z-index: 18;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 7px;
+  }
+  .fab {
+    height: 38px; border-radius: 999px; padding: 0 13px; font-size: 0.78rem;
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    background: rgba(17, 17, 22, 0.94); border: 1px solid var(--accent);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.8);
+  }
+  .scroll-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  .card-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .card-title { font-weight: 700; font-size: 0.92rem; color: #f8fafc; }
+  .card-sub { font-size: 0.75rem; color: var(--dim); }
+  .obj-row {
+    display: flex; align-items: flex-start; gap: 10px; padding: 8px 6px;
+    border-top: 1px solid rgba(255,255,255,0.06); font-size: 0.83rem; line-height: 1.4;
+  }
+  .obj-row input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--accent); flex-shrink: 0; }
+  .obj-row.done { opacity: 0.5; text-decoration: line-through; }
+  .sheet {
+    position: fixed; left: 0; right: 0; bottom: 58px; max-height: 66vh; z-index: 40;
+    background: var(--panel); border-top: 2px solid var(--accent); border-radius: 16px 16px 0 0;
+    padding: 14px 16px; overflow-y: auto; box-shadow: 0 -14px 36px rgba(0,0,0,0.92);
+    display: none;
+  }
+  .sheet.open { display: block; }
+  .sheet-imgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-top: 10px; }
+  .sheet-imgs img { width: 100%; height: 84px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
+  .navbar {
+    display: grid; grid-template-columns: repeat(4, 1fr); height: 58px;
+    background: var(--panel); border-top: 1px solid var(--border); flex-shrink: 0; z-index: 30;
+  }
+  .nav-btn {
+    border: none; border-radius: 0; background: transparent; color: var(--dim);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; font-size: 0.72rem; font-weight: 700;
+  }
+  .nav-btn.active { color: #fff; border-top: 2px solid var(--accent); background: rgba(var(--accent-rgb), 0.14); }
+  .nav-btn i { font-style: normal; font-size: 1.1rem; }
+  .card, .sheet, select, input[type="text"], button { border-color: rgba(var(--accent-rgb), 0.32); }
+  .lightbox {
+    position: fixed; inset: 0; z-index: 99; background: rgba(0,0,0,0.95);
+    display: none; flex-direction: column; align-items: center; justify-content: center; padding: 16px;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 96vw; max-height: 82vh; border-radius: 8px; border: 1px solid var(--accent); }
+  #questDossierModal > div { background: var(--panel) !important; border: 1px solid rgba(var(--accent-rgb), 0.45) !important; box-shadow: 0 20px 55px rgba(0,0,0,0.92), 0 0 24px rgba(var(--accent-rgb), 0.16) !important; color: var(--text) !important; }
+  #questDossierModal [style*="border-bottom:1px solid"], #questDossierModal [style*="border:1px solid"] { border-color: rgba(var(--accent-rgb), 0.32) !important; }
+  #questDossierModal [style*="background:#0f172a"], #questDossierModal [style*="background:#090c11"], #questDossierModal [style*="background:#0d1117"] { background: var(--card) !important; border-color: rgba(var(--accent-rgb), 0.32) !important; }
+  #questDossierModal [style*="color:#38bdf8"] { color: var(--accent) !important; }
+  #questDossierModal img { border-color: rgba(var(--accent-rgb), 0.35) !important; }
+  #questDossierModal input[type="checkbox"] { accent-color: var(--accent) !important; }
+  #questDossierModal button { display: inline-flex !important; align-items: center !important; justify-content: center !important; padding: 0 !important; line-height: 1 !important; flex-shrink: 0 !important; background: var(--card) !important; border: 1px solid rgba(var(--accent-rgb), 0.4) !important; color: var(--text) !important; }
+  #questDossierModal a { white-space: nowrap !important; flex-shrink: 0 !important; font-size: 0.75rem !important; padding: 6px 10px !important; background: var(--card) !important; border: 1px solid rgba(var(--accent-rgb), 0.45) !important; color: var(--accent) !important; }
+  #questDossierModal [style*="grid-template-columns"] { grid-template-columns: 1fr !important; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar" style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;">
+    <div class="brand" style="gap:0;justify-self:start;">Tarkov<span>Nav</span></div>
+    <button id="btnFullscreen" style="justify-self:center;padding:5px 11px;font-size:0.76rem;border-radius:7px;border:1px solid var(--accent);background:var(--card);color:#f8fafc;">⛶ Vollbild</button>
+    <div class="pill" id="raidPill" style="justify-self:end;">⚪ Verbinde...</div>
+  </div>
+  <div class="mapbar">
+    <select id="mapSel"></select>
+    <button id="btnStyle">🛰️ Satellit</button>
+    <button id="btnFilters">🎛️ Filter</button>
+    <button id="btnAutoFollow" class="active">🔄 Live</button>
+  </div>
+  <div class="views">
+    <div class="view active" id="viewMap">
+      <div class="floor-strip" id="floorBar"></div>
+      <div id="mapStage">
+        <div id="panWrap"><div id="baseSvgLayer"></div></div>
+        <div id="markerLayer"></div>
+        <div class="fab-col">
+          <button class="fab" id="btnRotateMap">↻ 45°</button>
+          <button class="fab" id="btnGpsCenter">🧭 GPS</button>
+          <button class="fab" id="btnResetView">⟲ Zentrieren</button>
+        </div>
+      </div>
+    </div>
+    <div class="view" id="viewQuests"><div class="scroll-body" id="questsBody"></div></div>
+    <div class="view" id="viewPack"><div class="scroll-body" id="packBody"></div></div>
+    <div class="view" id="viewSettings"><div class="scroll-body" id="settingsBody"></div></div>
+  </div>
+  <div class="sheet" id="detailSheet">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+      <span id="sheetTag" style="font-size:0.72rem;color:var(--accent);font-weight:800;text-transform:uppercase;"></span>
+      <button onclick="closeSheet()" style="padding:4px 10px;">✕</button>
+    </div>
+    <div id="sheetTitle" style="font-weight:800;font-size:1rem;color:#fff;margin-bottom:6px;"></div>
+    <div id="sheetBody" style="font-size:0.84rem;white-space:pre-line;line-height:1.45;"></div>
+    <div id="sheetActions" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;"></div>
+    <div class="sheet-imgs" id="sheetImgs"></div>
+  </div>
+  <div class="navbar">
+    <button class="nav-btn active" data-tab="viewMap"><i>🗺️</i><span id="navMapLbl">Karte</span></button>
+    <button class="nav-btn" data-tab="viewQuests"><i>📋</i><span id="navQuestLbl">Quests</span></button>
+    <button class="nav-btn" data-tab="viewPack"><i>🎒</i><span id="navPackLbl">Packliste</span></button>
+    <button class="nav-btn" data-tab="viewSettings"><i>⚙️</i><span id="navSetLbl">Optionen</span></button>
+  </div>
+</div>
+<div class="lightbox" id="lightbox" onclick="this.classList.remove('open')">
+  <img id="lbImg" src="" alt="" />
+  <div id="lbCap" style="margin-top:10px;font-size:0.84rem;color:#cbd5e1;text-align:center;"></div>
+</div>
+<script>
+const M_THEMES = {
+  blackred: { accent: "#c82828", bg: "#060608", panel: "#0b0b0e", card: "#111116", border: "#231517", text: "#cbd5e1", dim: "#7c8594" },
+  cyber:    { accent: "#2b9fd6", bg: "#07090e", panel: "#0d121c", card: "#121926", border: "#1b2638", text: "#cbd5e1", dim: "#7c899c" },
+  tarkov:   { accent: "#b8942e", bg: "#080706", panel: "#100e0b", card: "#16130f", border: "#292318", text: "#d6d0c4", dim: "#8a8273" },
+  nvg:      { accent: "#1f9d4c", bg: "#040806", panel: "#08100c", card: "#0d1712", border: "#15291e", text: "#c4d9cc", dim: "#6f8c7a" },
+  stealth:  { accent: "#8b46cc", bg: "#07060b", panel: "#0e0c16", card: "#14111f", border: "#221c36", text: "#cfcbe0", dim: "#7e7896" },
+  custom:   { accent: "#c82828", bg: "#060608", panel: "#0b0b0e", card: "#111116", border: "#222226", text: "#cbd5e1", dim: "#7c8594" }
+};
+
+const mState = {
+  maps: {}, gameMode: "pve", lang: "de", faction: "pmc",
+  mapStyle: "satellite", satZoom: "4", currentMapKey: "customs",
+  currentFloor: "Ground_Level", autoFollow: true, rotation: 0,
+  uiTheme: "blackred", customAccent: "#ef4444",
+  questSearch: "", onlyActiveQuests: false, showCompletedQuests: false,
+  packScope: "current", packGroupBy: "map",
+  selectedQuests: new Set(), completedQuests: new Set(), completedObjectives: new Set(), activeKeySpawns: new Set(),
+  filters: { showExtracts: true, showTransits: true, showBpDocs: true, showMapLabels: true, showBtr: true, showSwitches: true, showQuestLabels: true, showQuestKeys: true, showAllLocks: false, showSpawns: false, showBosses: true },
+  fullBackup: null, lastBackupTs: "", gps: null, lastGpsId: "",
+  zoom: 1, panX: 0, panY: 0, mapW: 1000, mapH: 1000, vb: [0, 0, 1000, 1000]
+};
+
+function applyMobileTheme() {
+  const t = M_THEMES[mState.uiTheme] || M_THEMES.blackred;
+  const acc = mState.uiTheme === "custom" ? (mState.customAccent || "#c82828") : t.accent;
+  const hex = acc.replace("#", "");
+  const rgb = hex.length === 6
+    ? `${parseInt(hex.slice(0, 2), 16)}, ${parseInt(hex.slice(2, 4), 16)}, ${parseInt(hex.slice(4, 6), 16)}`
+    : "200, 40, 40";
+  const r = document.documentElement.style;
+  r.setProperty("--accent", acc);
+  r.setProperty("--accent-rgb", rgb);
+  r.setProperty("--bg", t.bg);
+  r.setProperty("--panel", t.panel);
+  r.setProperty("--card", t.card);
+  r.setProperty("--border", t.border);
+  r.setProperty("--text", t.text);
+  r.setProperty("--dim", t.dim);
+}
+
+function tField(obj, base) {
+  if (!obj) return "";
+  const clean = (v) => {
+    if (!v || typeof v !== "string") return "";
+    const s = v.trim();
+    if (["none", "null"].includes(s.toLowerCase()) || /^[0-9a-f]{24}\s+\w+$/i.test(s)) return "";
+    return s;
+  };
+  const de = clean(obj[base + "_de"]), en = clean(obj[base + "_en"]);
+  return mState.lang === "de" ? (de || en) : (en || de);
+}
+
+const M_TRADERS = {
+  "54cb50c76803fa8b248b4571": "Prapor", "54cb57776803fa99248b456e": "Therapist",
+  "579dc571d53a0658a154fbec": "Fence", "58330581ace78e27b8b10cee": "Skier",
+  "5935c25fb3acc3127c3d8cd9": "Peacekeeper", "5a7c2eca46aef81a7ca2145d": "Mechanic",
+  "5ac3b934156ae10c4430e83c": "Ragman", "5c0647fdd443bc2504c2d371": "Jaeger",
+  "638f541a29ffd1183d187f57": "Lightkeeper", "656f0f98d80a697f855d34b1": "BTR Driver",
+  "6617beeaa9cfa777ca915b7c": "Ref"
+};
+function mTraderName(tr) {
+  if (!tr) return "";
+  const id = tr.id || "";
+  if (M_TRADERS[id]) return M_TRADERS[id];
+  const raw = tField(tr, "name");
+  return raw && raw !== id ? raw : id;
+}
+
+function getObjUid(mapKey, obj, idx) {
+  const mk = obj._origMapKey || mapKey;
+  const ix = obj._origIdx !== undefined ? obj._origIdx : idx;
+  const itemIds = [...(obj.requiredItems || []), ...(obj.handoverItems || []), ...(obj.neededKeys || [])]
+    .map(it => it?.id || "").filter(Boolean).sort().join(",");
+  return mk + "::" + obj.taskId + "::" + (obj.objectiveId || ix) + (itemIds ? "::" + itemIds : "") + "::" + Math.round(obj.px || 0) + "_" + Math.round(obj.py || 0);
+}
+
+function getStableObjKey(mapKey, obj) {
+  const mk = obj._origMapKey || mapKey;
+  const oid = (obj.objectiveId || obj.description_en || obj.description_de || "").trim().toLowerCase();
+  const fl = (obj.floor || "").trim().toLowerCase();
+  return "stable::" + mk + "::" + obj.taskId + "::" + oid + "::" + fl;
+}
+
+function isObjDone(mapKey, obj, idx) {
+  const uid = getObjUid(mapKey, obj, idx);
+  return mState.completedObjectives.has(uid) || mState.completedObjectives.has(getStableObjKey(mapKey, obj));
+}
+
+function isSatActive(mapObj) {
+  if (!mapObj) return false;
+  if (mState.currentMapKey in {"the-lab":1, "the-labyrinth":1, "icebreaker":1}) return Boolean(mapObj.satSvgFile);
+  return Boolean(mState.mapStyle === "satellite" && mapObj.satSvgFile);
+}
+
+function formatFloor(raw) {
+  if (!raw) return "Standard";
+  return raw.replace(/_\(-?\d+\)$/, "").replace(/_/g, " ");
+}
+
+function isOnFloor(fl) {
+  if (!mState.currentFloor || mState.currentFloor === "ALL" || !fl) return true;
+  const defFl = mState.maps[mState.currentMapKey]?.defaultFloor || "Ground_Level";
+  return ((fl === "Ground_Level" || fl === "Ground_Floor") ? defFl : fl) === mState.currentFloor;
+}
+
+async function syncFromServerBackup(force = false) {
+  try {
+    const r = await fetch("/api/backup/latest", { cache: "no-store" });
+    if (!r.ok) return;
+    const j = await r.json();
+    const d = j?.data;
+    if (!d) return;
+    if (!force && d.exportedAt && d.exportedAt === mState.lastBackupTs) return;
+    mState.lastBackupTs = d.exportedAt || String(Date.now());
+    mState.fullBackup = d;
+    if (d.lang) mState.lang = d.lang;
+    if (d.faction) mState.faction = d.faction;
+    if (d.mapStyle) mState.mapStyle = d.mapStyle;
+    if (d.satZoom && d.satZoom !== "auto") mState.satZoom = String(Math.min(4, Number(d.satZoom) || 4));
+    if (d.uiTheme) mState.uiTheme = d.uiTheme;
+    if (d.customAccent) mState.customAccent = d.customAccent;
+    applyMobileTheme();
+    if (d.filters && typeof d.filters === "object") Object.assign(mState.filters, d.filters);
+
+    const modeChanged = d.gameMode && d.gameMode !== mState.gameMode;
+    if (d.gameMode) mState.gameMode = d.gameMode;
+    if (modeChanged || !Object.keys(mState.maps).length) {
+      const mr = await fetch("/Tarkov_Map_Daten/tarkov_master_maps_" + mState.gameMode + ".json?v=" + Date.now(), { cache: "no-store" });
+      if (mr.ok) mState.maps = await mr.json();
+      populateMapSelect();
+    }
+
+    const md = d[mState.gameMode] || d;
+    mState.selectedQuests = new Set(md.selectedQuests || []);
+    mState.completedQuests = new Set(md.completedQuests || []);
+    mState.completedObjectives = new Set(md.completedObjectives || []);
+    mState.activeKeySpawns = new Set(md.activeKeySpawns || []);
+
+    if (mState.autoFollow && d.currentMapKey && mState.maps[d.currentMapKey] && d.currentMapKey !== mState.currentMapKey) {
+      await loadMap(d.currentMapKey);
+    } else {
+      renderQuests(); renderPacklist(); renderMarkers(); renderMobileSettings();
+    }
+  } catch (e) {}
+}
+
+async function pushMobileChangeToPc() {
+  const d = mState.fullBackup ? JSON.parse(JSON.stringify(mState.fullBackup)) : { version: 5 };
+  const gm = mState.gameMode;
+  const block = d[gm] || { selectedQuests: [], completedQuests: [], completedObjectives: [], activeKeySpawns: [] };
+  block.selectedQuests = [...mState.selectedQuests];
+  block.completedQuests = [...mState.completedQuests];
+  block.completedObjectives = [...mState.completedObjectives];
+  block.activeKeySpawns = [...mState.activeKeySpawns];
+  d[gm] = block;
+  d.gameMode = gm;
+  d.lang = mState.lang;
+  d.faction = mState.faction;
+  d.mapStyle = mState.mapStyle;
+  d.uiTheme = mState.uiTheme;
+  d.customAccent = mState.customAccent;
+  d.selectedQuests = block.selectedQuests;
+  d.completedQuests = block.completedQuests;
+  d.completedObjectives = block.completedObjectives;
+  d.activeKeySpawns = block.activeKeySpawns;
+  d.exportedAt = new Date().toISOString();
+  d._updatedBy = "mobile";
+  mState.fullBackup = d;
+  mState.lastBackupTs = d.exportedAt;
+  try {
+    await fetch("/api/backup/save", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ auto: true, snapshot: false, payload: d })
+    });
+  } catch (e) {}
+}
+function populateMapSelect() {
+  const sel = document.getElementById("mapSel");
+  const prev = mState.currentMapKey;
+  sel.innerHTML = "";
+  const keys = Object.keys(mState.maps).filter(k => k !== "no-map" && k !== "story-chapters")
+    .sort((a, b) => tField(mState.maps[a], "name").localeCompare(tField(mState.maps[b], "name")));
+  for (const k of keys) {
+    const opt = document.createElement("option");
+    opt.value = k; opt.textContent = tField(mState.maps[k], "name");
+    sel.appendChild(opt);
+  }
+  if (keys.includes(prev)) sel.value = prev;
+}
+
+async function loadMap(mapKey) {
+  mState.currentMapKey = mapKey;
+  document.getElementById("mapSel").value = mapKey;
+  const mapObj = mState.maps[mapKey];
+  if (!mapObj) return;
+  mState.currentFloor = mapObj.defaultFloor || "Ground_Level";
+
+  const useSat = isSatActive(mapObj);
+  document.getElementById("btnStyle").textContent = useSat ? "🛰️ Satellit" : "🗺️ Abstrakt";
+  let svgText = "", rawVb = (useSat ? mapObj.satViewBox : mapObj.viewBox) || "0 0 1000 1000";
+
+  if (useSat && mapObj.satSvgFile) {
+    const baseName = mapObj.satSvgFile.split("/").pop();
+    for (const z of [mState.satZoom, "4", "3"]) {
+      try {
+        const r = await fetch("Tarkov_Map_Daten/SVG_Maps_Sat/zoom_" + z + "/" + baseName);
+        if (r.ok) {
+          svgText = await r.text();
+          const m = svgText.match(/viewBox="([^"]+)"/i);
+          if (m) rawVb = m[1];
+          break;
+        }
+      } catch (e) {}
+    }
+  } else if (mapObj.svgFile) {
+    try { svgText = await (await fetch(mapObj.svgFile)).text(); } catch (e) {}
+  }
+
+  const vb = rawVb.trim().split(/[\s,]+/).map(Number);
+  mState.vb = [vb[0] || 0, vb[1] || 0, vb[2] || 1000, vb[3] || 1000];
+  mState.mapW = mState.vb[2];
+  mState.mapH = mState.vb[3];
+
+  const base = document.getElementById("baseSvgLayer");
+  base.innerHTML = svgText;
+  const svg = base.querySelector("svg");
+  if (svg) {
+    svg.removeAttribute("width"); svg.removeAttribute("height");
+    svg.setAttribute("viewBox", rawVb);
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.style.cssText = "width:100%;height:100%;display:block;";
+  }
+  const wrap = document.getElementById("panWrap");
+  wrap.style.width = mState.mapW + "px";
+  wrap.style.height = mState.mapH + "px";
+
+  applyFloor(); renderFloorBar(); resetView(); renderMarkers(); renderQuests(); renderPacklist();
+}
+
+function applyFloor() {
+  const mapObj = mState.maps[mState.currentMapKey];
+  const base = document.getElementById("baseSvgLayer");
+  if (!mapObj || !base) return;
+  const LAB_IDS = { First_Level: "Ground_Level", Technical_Level: "Technical" };
+  const allFl = new Set(mapObj.floors || []);
+  if (mapObj.defaultFloor) allFl.add(mapObj.defaultFloor);
+  if (mState.currentMapKey === "icebreaker") {
+    base.querySelectorAll("svg > g[id]").forEach(g => { g.style.display = "none"; });
+  }
+  const exclusiveMap = (mState.currentMapKey === "icebreaker" || mState.currentMapKey === "the-lab");
+  const isUnderground = (mState.currentMapKey !== "the-lab") && /basement|bunker|underground|tunnel|parking|technical|sub/i.test(mState.currentFloor);
+  for (const fl of allFl) {
+    const show = (mState.currentFloor === "ALL" || fl === mState.currentFloor);
+    const ids = mState.currentMapKey === "the-lab" ? [LAB_IDS[fl] || fl]
+      : (mState.currentMapKey === "icebreaker" && fl === "Infirmary" ? ["Ground_Level"] : [fl]);
+    for (const id of ids) {
+      const el = base.querySelector('[id="' + id.replace(/"/g, '\\"') + '"]');
+      if (!el) continue;
+      if (show) { el.style.display = ""; el.style.opacity = "1"; }
+      else if (mState.currentMapKey === "interchange" && fl === mapObj.defaultFloor) { el.style.display = ""; el.style.opacity = "0.22"; }
+      else if (!exclusiveMap && !isUnderground && fl === mapObj.defaultFloor) { el.style.display = ""; el.style.opacity = "0.25"; }
+      else { el.style.display = "none"; }
+    }
+  }
+}
+
+function renderFloorBar() {
+  const mapObj = mState.maps[mState.currentMapKey];
+  const bar = document.getElementById("floorBar");
+  bar.innerHTML = "";
+  const floors = mapObj?.floors?.length ? [...mapObj.floors] : [];
+  if (mapObj?.defaultFloor && !floors.includes(mapObj.defaultFloor)) floors.unshift(mapObj.defaultFloor);
+  if (floors.length <= 1) { bar.style.display = "none"; return; }
+  bar.style.display = "flex";
+  for (const fl of [...floors, "ALL"]) {
+    const b = document.createElement("button");
+    b.className = mState.currentFloor === fl ? "active" : "";
+    b.textContent = fl === "ALL" ? (mState.lang === "de" ? "Alle Ebenen" : "All Floors") : formatFloor(fl);
+    b.onclick = () => { mState.currentFloor = fl; applyFloor(); renderFloorBar(); renderMarkers(); };
+    bar.appendChild(b);
+  }
+}
+
+function mapPtToStage(mx, my) {
+  const cx = (mState.mapW * mState.zoom) * 0.5, cy = (mState.mapH * mState.zoom) * 0.5;
+  const rad = ((mState.rotation || 0) * Math.PI) / 180;
+  const cos = Math.cos(rad), sin = Math.sin(rad);
+  const dx = mx - cx, dy = my - cy;
+  return { x: mState.panX + cx + dx * cos - dy * sin, y: mState.panY + cy + dx * sin + dy * cos };
+}
+
+function applyTransform() {
+  const wrap = document.getElementById("panWrap");
+  const rot = mState.rotation || 0;
+  if (!rot) {
+    wrap.style.transform = "translate(" + mState.panX + "px," + mState.panY + "px) scale(" + mState.zoom + ")";
+  } else {
+    const cx = (mState.mapW * mState.zoom) * 0.5, cy = (mState.mapH * mState.zoom) * 0.5;
+    const rad = (rot * Math.PI) / 180;
+    const cos = Math.cos(rad), sin = Math.sin(rad);
+    const tx = mState.panX + cx - (cx * cos - cy * sin);
+    const ty = mState.panY + cy - (cx * sin + cy * cos);
+    wrap.style.transform = "translate(" + tx + "px," + ty + "px) rotate(" + rot + "deg) scale(" + mState.zoom + ")";
+  }
+  const layer = document.getElementById("markerLayer");
+  const [vbx, vby, vbw, vbh] = mState.vb;
+  for (const pin of layer.children) {
+    const px = Number(pin.dataset.px), py = Number(pin.dataset.py);
+    const mx = ((px - vbx) / vbw) * mState.mapW * mState.zoom;
+    const my = ((py - vby) / vbh) * mState.mapH * mState.zoom;
+    const pt = mapPtToStage(mx, my);
+    pin.style.transform = "translate(" + (pt.x - 8) + "px," + (pt.y - 8) + "px)";
+  }
+}
+
+function resetView() {
+  const st = document.getElementById("mapStage");
+  const sw = st.clientWidth || window.innerWidth;
+  const sh = st.clientHeight || (window.innerHeight - 150);
+  mState.zoom = Math.max(Math.min((sw - 24) / mState.mapW, (sh - 24) / mState.mapH), 0.1);
+  mState.panX = (sw - mState.mapW * mState.zoom) / 2;
+  mState.panY = (sh - mState.mapH * mState.zoom) / 2;
+  applyTransform();
+}
+
+function centerOnGps() {
+  const g = mState.gps;
+  if (!g || g.mapKey !== mState.currentMapKey) return;
+  const useSat = isSatActive(mState.maps[mState.currentMapKey]);
+  const gx = useSat && g.sat_px !== null ? g.sat_px : g.px;
+  const gy = useSat && g.sat_py !== null ? g.sat_py : g.py;
+  if (gx === null || gy === null) return;
+  const st = document.getElementById("mapStage");
+  const sw = st.clientWidth || window.innerWidth;
+  const sh = st.clientHeight || (window.innerHeight - 150);
+  const [vbx, vby, vbw, vbh] = mState.vb;
+  mState.zoom = Math.max(mState.zoom, 2.4);
+  const mx = ((gx - vbx) / vbw) * mState.mapW * mState.zoom;
+  const my = ((gy - vby) / vbh) * mState.mapH * mState.zoom;
+  const pt = mapPtToStage(mx, my);
+  mState.panX += (sw * 0.5 - pt.x);
+  mState.panY += (sh * 0.5 - pt.y);
+  applyTransform();
+}
+
+function openSheet(tag, title, body, imgs = [], extraBtns = []) {
+  document.getElementById("sheetTag").textContent = tag;
+  document.getElementById("sheetTitle").textContent = title;
+  document.getElementById("sheetBody").textContent = body;
+  const act = document.getElementById("sheetActions");
+  act.style.cssText = "margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;";
+  act.innerHTML = "";
+  for (const b of extraBtns) act.appendChild(b);
+  const imgBox = document.getElementById("sheetImgs");
+  imgBox.innerHTML = "";
+  for (const src of imgs) {
+    const im = document.createElement("img");
+    im.src = encodeURI(src);
+    im.onclick = () => {
+      let curIdx = imgs.indexOf(src);
+      const showIdx = (i) => {
+        curIdx = (i + imgs.length) % imgs.length;
+        document.getElementById("lbImg").src = encodeURI(imgs[curIdx]);
+        document.getElementById("lbCap").textContent = title + (imgs.length > 1 ? (" (" + (curIdx + 1) + "/" + imgs.length + ") • Tippen zum Wechseln") : "");
+      };
+      showIdx(curIdx);
+      const lb = document.getElementById("lightbox");
+      lb.onclick = (ev) => {
+        if (ev.target.id === "lbImg" && imgs.length > 1) { ev.stopPropagation(); showIdx(curIdx + 1); }
+        else lb.classList.remove("open");
+      };
+      lb.classList.add("open");
+    };
+    imgBox.appendChild(im);
+  }
+  document.getElementById("detailSheet").classList.add("open");
+}
+
+function closeSheet() { document.getElementById("detailSheet").classList.remove("open"); }
+
+const M_SHIELD = (bg, bd) => '<svg viewBox="0 0 24 26" width="18" height="20"><path d="M3 2h18v12c0 5-9 10-9 10S3 19 3 14V2z" fill="' + bg + '" stroke="' + bd + '" stroke-width="2"/><circle cx="13.5" cy="6.5" r="1.7" fill="#0b0e14"/><path d="M12.5 9.2l-2.8 2.2-2.2-.5M12.5 9.2l2.3 1.8 2.2-.4M11.8 12.2l-1.5 3.6-2.5 1.8M12.6 12.8l2.2 2.4-.6 3.4" stroke="#0b0e14" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
+const M_ICONS = {
+  pmc: M_SHIELD("#16a34a", "#4ade80"), scav: M_SHIELD("#d97706", "#fbbf24"),
+  shared: M_SHIELD("#0891b2", "#22d3ee"), transit: M_SHIELD("#dc2626", "#f87171"),
+  boss: '<svg viewBox="0 0 24 24" width="19" height="19"><circle cx="12" cy="12" r="10" fill="#450a0a" stroke="#ef4444" stroke-width="2"/><path d="M12 5.5c-3.3 0-6 2.4-6 5.4 0 1.9 1 3.6 2.5 4.5V17c0 .6.4 1 1 1h5c.6 0 1-.4 1-1v-1.6c1.5-.9 2.5-2.6 2.5-4.5 0-3-2.7-5.4-6-5.4z" fill="#fca5a5"/><circle cx="9.8" cy="11.2" r="1.3" fill="#450a0a"/><circle cx="14.2" cy="11.2" r="1.3" fill="#450a0a"/></svg>',
+  lockQuest: '<svg viewBox="0 0 24 24" width="17" height="17"><rect x="4" y="10" width="16" height="12" rx="3" fill="#ca8a04" stroke="#fef08a" stroke-width="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="#fef08a" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="15.5" r="1.6" fill="#0b0e14"/></svg>',
+  lockAll: '<svg viewBox="0 0 24 24" width="17" height="17"><rect x="4" y="10" width="16" height="12" rx="3" fill="#7e22ce" stroke="#e9d5ff" stroke-width="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="#e9d5ff" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="15.5" r="1.6" fill="#0b0e14"/></svg>',
+  quest: '<svg viewBox="0 0 24 24" width="19" height="19"><circle cx="12" cy="12" r="10" fill="#0c2d48" stroke="#38bdf8" stroke-width="2"/><circle cx="11" cy="11" r="4.2" fill="none" stroke="#e0f2fe" stroke-width="1.8"/><path d="M14.2 14.2 17.5 17.5" stroke="#e0f2fe" stroke-width="2" stroke-linecap="round"/></svg>',
+  btr: '<svg viewBox="0 0 24 24" width="19" height="19"><rect x="3" y="5" width="18" height="12" rx="3" fill="#78350f" stroke="#f59e0b" stroke-width="2"/><path d="M3 11h18M8 5v6M16 5v6" stroke="#fde68a" stroke-width="1.5"/><circle cx="7.5" cy="18.5" r="2" fill="#f59e0b"/><circle cx="16.5" cy="18.5" r="2" fill="#f59e0b"/></svg>',
+  sw: '<svg viewBox="0 0 24 24" width="18" height="18"><rect x="4" y="4" width="16" height="16" rx="4" fill="#1e293b" stroke="#e2e8f0" stroke-width="2"/><circle cx="12" cy="15" r="2.2" fill="#f8fafc"/><path d="M12 13L16.5 7.5" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/></svg>'
+};
+
+function switchToFloorOf(fl) {
+  if (!fl || mState.currentFloor === "ALL" || isOnFloor(fl)) return;
+  const mapObj = mState.maps[mState.currentMapKey];
+  const defFl = mapObj?.defaultFloor || "Ground_Level";
+  const tgt = (fl === "Ground_Level" || fl === "Ground_Floor") ? defFl : fl;
+  mState.currentFloor = ((mapObj?.floors || []).includes(tgt) || tgt === defFl) ? tgt : "ALL";
+  applyFloor(); renderFloorBar(); renderMarkers();
+}
+
+function openFilterSheet() {
+  const isDe = mState.lang === "de";
+  const items = [
+    ["showExtracts", "Extracts"], ["showTransits", "⇄ Transits"],
+    ["showBpDocs", "📄 BP Docs"], ["showMapLabels", isDe ? "🏷️ Ortsnamen" : "🏷️ Locations"],
+    ["showBtr", "🚌 BTR"], ["showSwitches", isDe ? "⚡ Schalter" : "⚡ Switches"],
+    ["showQuestLabels", isDe ? "Quest-Namen" : "Quest Names"], ["showQuestKeys", isDe ? "🔑 Quest-Schlüssel" : "🔑 Quest Keys"],
+    ["showAllLocks", isDe ? "🔒 Alle Schlösser" : "🔒 All Locks"], ["showSpawns", "Spawns"],
+    ["showBosses", isDe ? "💀 Bosse" : "💀 Bosses"]
+  ];
+  openSheet(isDe ? "Karten-Filter" : "Map Filters", isDe ? "Sichtbare Symbole" : "Visible Markers", "");
+  const act = document.getElementById("sheetActions");
+  act.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;";
+  for (const [k, lbl] of items) {
+    const w = document.createElement("label");
+    w.style.cssText = "display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--border);padding:8px 10px;border-radius:8px;font-size:0.8rem;font-weight:600;";
+    const c = document.createElement("input");
+    c.type = "checkbox"; c.checked = Boolean(mState.filters[k]);
+    c.style.cssText = "width:17px;height:17px;accent-color:var(--accent);";
+    c.onchange = () => { mState.filters[k] = c.checked; renderMarkers(); };
+    w.appendChild(c); w.appendChild(document.createTextNode(lbl));
+    act.appendChild(w);
+  }
+}
+function renderMarkers() {
+  const mapObj = mState.maps[mState.currentMapKey];
+  const layer = document.getElementById("markerLayer");
+  layer.innerHTML = "";
+  if (!mapObj) return;
+  const useSat = isSatActive(mapObj);
+  const isDe = mState.lang === "de";
+  const flt = mState.filters;
+
+  if (flt.showMapLabels) {
+    for (const lbl of mapObj.labels || []) {
+      if (!lbl?.text || (lbl.floor && !isOnFloor(lbl.floor))) continue;
+      const lx = useSat && lbl.sat_px !== undefined ? lbl.sat_px : lbl.px;
+      const ly = useSat && lbl.sat_py !== undefined ? lbl.sat_py : lbl.py;
+      if (lx === undefined || ly === undefined || isNaN(lx) || isNaN(ly)) continue;
+      const el = document.createElement("div");
+      el.className = "pin"; el.style.pointerEvents = "none";
+      el.dataset.px = lx; el.dataset.py = ly;
+      el.innerHTML = '<span style="transform:translate(-50%,-50%);color:rgba(226,232,240,0.75);text-shadow:0 1px 3px #000,0 0 6px #000;font-size:10px;font-weight:700;text-transform:uppercase;white-space:nowrap;">' + lbl.text + '</span>';
+      layer.appendChild(el);
+    }
+  }
+
+  const addPin = (obj, color, lbl, onClick, iconSvg = "", isFaded = false, zIdx = 15) => {
+    const px = useSat && obj.sat_px != null ? obj.sat_px : obj.px;
+    const py = useSat && obj.sat_py != null ? obj.sat_py : obj.py;
+    if (px == null || py == null || isNaN(Number(px)) || isNaN(Number(py))) return;
+    const el = document.createElement("div");
+    el.className = "pin";
+    el.dataset.px = px; el.dataset.py = py;
+    el.style.opacity = isFaded ? "0.45" : "1";
+    el.style.zIndex = String(isFaded ? 8 : zIdx);
+    const flTag = isFaded && obj.floor ? (" [" + formatFloor(obj.floor) + "]") : "";
+    const fullLbl = lbl ? (lbl + flTag) : "";
+    if (iconSvg) {
+      el.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 3px #000);">' + iconSvg + '</div>' +
+        (fullLbl ? '<span class="pin-lbl" style="color:' + color + ';">' + fullLbl + '</span>' : '');
+    } else {
+      el.innerHTML = '<div style="width:10px;height:10px;border-radius:50%;background:' + color + ';border:1.5px solid #000;box-shadow:0 0 4px #000;"></div>' +
+        (fullLbl ? '<span class="pin-lbl" style="color:' + color + ';">' + fullLbl + '</span>' : '');
+    }
+    el.onclick = (e) => { e.stopPropagation(); switchToFloorOf(obj.floor); onClick(); };
+    layer.appendChild(el);
+  };
+
+  if (flt.showSpawns) {
+    for (const sp of mapObj.spawns || []) {
+      const onFl = isOnFloor(sp.floor);
+      addPin(sp, "#f97316", "", () => openSheet("Spawn", sp.zoneName || "Spawn", (isDe ? "Seiten: " : "Sides: ") + (sp.sides || []).join(", ") + (sp.floor ? ("\n" + (isDe ? "Stockwerk: " : "Floor: ") + formatFloor(sp.floor)) : "")), "", !onFl, 10);
+    }
+  }
+
+  if (flt.showBosses) {
+    const spawnsByZone = new Map((mapObj.spawns || []).filter(sp => sp.zoneName).map(sp => [sp.zoneName.toLowerCase(), sp]));
+    const IGN = new Set(["assault", "marksman", "cursedassault", "pmcbot", "exusec", "exusecfree", "exusecboss", "exuseclow", "gifter", "crazyscav", "pmcbear", "pmcusec", "infectedtagilla"]);
+    for (const b of mapObj.bosses || []) {
+      const mLow = (b.mob || "").toLowerCase();
+      if (!mLow || IGN.has(mLow) || mLow.startsWith("exusec") || mLow.startsWith("sectantwarrior")) continue;
+      const bName = b.mob.replace(/^boss/i, "") + (b.spawnChance ? " (" + Math.round(b.spawnChance * 100) + "%)" : "");
+      for (const loc of b.resolvedLocations || b.spawnLocations || []) {
+        const pt = (loc.px !== undefined && loc.py !== undefined) ? loc : spawnsByZone.get((loc.name || loc.spawnKey || "").toLowerCase());
+        if (pt) addPin(pt, "#ef4444", bName, () => openSheet("Boss", bName, (isDe ? "Stockwerk: " : "Floor: ") + formatFloor(pt.floor)), M_ICONS.boss, !isOnFloor(pt.floor), 22);
+      }
+    }
+  }
+
+  const neededKeys = new Set();
+  (mapObj.questObjectives || []).forEach((o, idx) => {
+    if (mState.selectedQuests.has(o.taskId) && !mState.completedQuests.has(o.taskId) && !isObjDone(mState.currentMapKey, o, idx)) {
+      for (const k of o.neededKeys || []) if (k?.id) neededKeys.add(k.id);
+    }
+  });
+
+  const allKeysLookup = new Map();
+  for (const mo of Object.values(mState.maps)) {
+    for (const o of mo?.questObjectives || []) for (const k of o.neededKeys || []) if (k?.id) allKeysLookup.set(k.id, { ...k, ...allKeysLookup.get(k.id) });
+    for (const lk of mo?.locks || []) if (lk.key?.id && !allKeysLookup.has(lk.key.id)) allKeysLookup.set(lk.key.id, lk.key);
+  }
+
+  for (const lk of mapObj.locks || []) {
+    const isQk = lk.key?.id && neededKeys.has(lk.key.id);
+    if (!flt.showAllLocks && !(flt.showQuestKeys && isQk)) continue;
+    const onFl = isOnFloor(lk.floor);
+    const kName = lk.key ? (tField(lk.key, "shortName") || tField(lk.key, "name")) : (isDe ? "Schlüsseltür" : "Locked Door");
+    addPin(lk, isQk ? "#facc15" : "#d8b4fe", isQk ? ("🔑 " + kName) : "", () => lk.key ? openMobileKeyDetails(allKeysLookup.get(lk.key.id) || lk.key) : openSheet(isDe ? "Schlüsseltür" : "Locked Door", kName, (isDe ? "Stockwerk: " : "Floor: ") + formatFloor(lk.floor)), isQk ? M_ICONS.lockQuest : M_ICONS.lockAll, !onFl, isQk ? 24 : 14);
+  }
+
+  if (flt.showBtr) {
+    for (const st of mapObj.btrStops || []) {
+      const title = tField(st, "name");
+      addPin(st, "#f59e0b", title, () => openSheet("BTR-82A", title, isDe ? "Gepanzerter Transporter • Items direkt ins Stash schicken" : "Armored Transport • Send items to stash"), M_ICONS.btr, false, 20);
+    }
+  }
+
+  if (flt.showSwitches) {
+    for (const sw of mapObj.switches || []) {
+      const onFl = isOnFloor(sw.floor);
+      const title = tField(sw, "name");
+      addPin(sw, "#f1f5f9", title, () => openSheet(isDe ? "Schalter" : "Switch", title, (tField(sw, "tip") ? tField(sw, "tip") + "\n\n" : "") + (isDe ? "Stockwerk: " : "Floor: ") + formatFloor(sw.floor)), M_ICONS.sw, !onFl, 18);
+    }
+  }
+
+  if (mState.activeKeySpawns.size > 0) {
+    const kLookup = new Map();
+    for (const mo of Object.values(mState.maps)) {
+      for (const o of mo?.questObjectives || []) for (const k of o.neededKeys || []) if (k?.id) kLookup.set(k.id, k);
+      for (const lk of mo?.locks || []) if (lk.key?.id && !kLookup.has(lk.key.id)) kLookup.set(lk.key.id, lk.key);
+    }
+    for (const kid of mState.activeKeySpawns) {
+      const kObj = kLookup.get(kid);
+      for (const sp of kObj?.mapSpawns || []) {
+        if (sp.mapKey === mState.currentMapKey) {
+          const kName = tField(kObj, "shortName") || tField(kObj, "name");
+          addPin(sp, "#22c55e", "🗝️ " + kName, () => openSheet(isDe ? "Schlüssel-Fundort" : "Key Spawn", tField(kObj, "name"), (isDe ? "Stockwerk: " : "Floor: ") + formatFloor(sp.floor)), "", !isOnFloor(sp.floor), 25);
+        }
+      }
+    }
+  }
+
+  if (flt.showExtracts) {
+    for (const ext of mapObj.extracts || []) {
+      const f = (ext.faction || "").toLowerCase();
+      if (mState.faction !== "all" && f && f !== "shared" && f !== mState.faction) continue;
+      const onFl = isOnFloor(ext.floor);
+      const col = f === "pmc" ? "#4ade80" : (f === "scav" ? "#fbbf24" : "#22d3ee");
+      const ic = f === "pmc" ? M_ICONS.pmc : (f === "scav" ? M_ICONS.scav : M_ICONS.shared);
+      const name = tField(ext, "name");
+      addPin(ext, col, name, () => openSheet("Extract (" + (ext.faction || "Shared").toUpperCase() + ")", name,
+        (isDe ? "Stockwerk: " : "Floor: ") + formatFloor(ext.floor) + (tField(ext, "requirements") ? "\n⚠️ " + tField(ext, "requirements") : "")), ic, !onFl, 16);
+    }
+  }
+
+  if (flt.showTransits) {
+    for (const tr of mapObj.transits || []) {
+      const onFl = isOnFloor(tr.floor);
+      const name = tField(tr, "name");
+      addPin(tr, "#f87171", name, () => openSheet("Transit", name, (tField(tr, "description") ? tField(tr, "description") + "\n" : "") + (isDe ? "Stockwerk: " : "Floor: ") + formatFloor(tr.floor)), M_ICONS.transit, !onFl, 16);
+    }
+  }
+
+  if (flt.showBpDocs) {
+    for (const spot of mapObj.bpDocs || []) {
+      const onFl = isOnFloor(spot.floor);
+      const docs = (spot.docs || []).map(d => tField(d, "name") || d.id);
+      const lbl = docs.length === 1 ? "📄 " + docs[0] : "📄 BP-Docs (" + docs.length + ")";
+      addPin(spot, "#f472b6", lbl, () => openSheet("BP-Docs", lbl, docs.map(x => "• " + x).join("\n") + "\n\n" + (isDe ? "Stockwerk: " : "Floor: ") + formatFloor(spot.floor), spot.wikiImages || []), "", !onFl, 20);
+    }
+  }
+
+  (mapObj.questObjectives || []).forEach((obj, idx) => {
+    if (!mState.selectedQuests.has(obj.taskId) || isObjDone(mState.currentMapKey, obj, idx) || mState.completedQuests.has(obj.taskId)) return;
+    const onFl = isOnFloor(obj.floor);
+    const qName = tField(obj, "taskName");
+    const desc = tField(obj, "description");
+    addPin(obj, "#38bdf8", flt.showQuestLabels ? qName : "", () => {
+      const btn = document.createElement("button");
+      btn.className = "accent";
+      btn.textContent = isDe ? "✅ Spot erledigt" : "✅ Mark Spot Done";
+      btn.onclick = async () => {
+        mState.completedObjectives.add(getObjUid(mState.currentMapKey, obj, idx));
+        mState.completedObjectives.add(getStableObjKey(mState.currentMapKey, obj));
+        closeSheet(); renderMarkers(); renderQuests(); renderPacklist();
+        await pushMobileChangeToPc();
+      };
+      const btnDossier = document.createElement("button");
+      btnDossier.textContent = isDe ? "📖 Quest-Dossier" : "📖 Quest Dossier";
+      btnDossier.onclick = () => {
+        closeSheet();
+        const dQ = findQuestForDossier(obj.taskId, mState.currentMapKey);
+        if (dQ && typeof openQuestDossierModal === "function") openQuestDossierModal(dQ);
+      };
+      openSheet("Quest", qName, desc + "\n\n" + (isDe ? "Stockwerk: " : "Floor: ") + formatFloor(obj.floor), obj.wikiImages || [], [btn, btnDossier]);
+    }, M_ICONS.quest, !onFl, 28);
+  });
+
+  const g = mState.gps;
+  if (g && g.mapKey === mState.currentMapKey) {
+    const gx = useSat && g.sat_px !== null ? g.sat_px : g.px;
+    const gy = useSat && g.sat_py !== null ? g.sat_py : g.py;
+    const ang = useSat && g.angleSat !== null ? g.angleSat : (g.angleAbs || 0);
+    if (gx !== null && gy !== null) {
+      const svg = '<svg viewBox="0 0 36 36" width="34" height="34" style="filter:drop-shadow(0 0 6px #ef4444);"><g transform="rotate(' + ang + ' 18 18)"><circle cx="18" cy="18" r="14" fill="rgba(239,68,68,0.25)" stroke="#ef4444" stroke-width="2"/><polygon points="18,4 27,27 18,22 9,27" fill="#ef4444" stroke="#fff" stroke-width="1.8"/></g></svg>';
+      addPin({ px: gx, py: gy, sat_px: gx, sat_py: gy }, "#ef4444", "", () => centerOnGps(), svg, false, 999);
+    }
+  }
+  applyTransform();
+}
+mState.questTabScope = "map";
+mState.questTrader = "ALL";
+
+function renderQuests() {
+  const scopeKey = mState.questTabScope === "nomap" ? "no-map" : (mState.questTabScope === "story" ? "story-chapters" : mState.currentMapKey);
+  const mapObj = mState.maps[scopeKey];
+  const box = document.getElementById("questsBody");
+  box.innerHTML = "";
+  if (!mapObj) return;
+  const isDe = mState.lang === "de";
+
+  const ctrl = document.createElement("div");
+  ctrl.className = "card";
+  ctrl.style.cssText = "display:flex;flex-direction:column;gap:8px;";
+  ctrl.innerHTML =
+    '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">' +
+      '<button id="mQScMap" class="' + (mState.questTabScope === "map" ? "active" : "") + '">🗺️ Map</button>' +
+      '<button id="mQScNoMap" class="' + (mState.questTabScope === "nomap" ? "active" : "") + '">' + (isDe ? "🌐 Ohne Karte" : "🌐 No Map") + '</button>' +
+      '<button id="mQScStory" class="' + (mState.questTabScope === "story" ? "active" : "") + '">📖 Story</button>' +
+    '</div>' +
+    '<div style="display:flex;gap:6px;">' +
+      '<input id="mQuestSearch" type="text" placeholder="' + (isDe ? '🔍 Quest suchen...' : '🔍 Search quest...') + '" value="' + (mState.questSearch || "") + '" style="flex:1;">' +
+      '<select id="mTraderSel" style="max-width:38vw;"><option value="ALL">' + (isDe ? "Alle Händler" : "All Traders") + '</option></select>' +
+    '</div>' +
+    '<div style="display:flex;gap:12px;font-size:0.8rem;align-items:center;">' +
+      '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="mOnlyAct" ' + (mState.onlyActiveQuests ? 'checked' : '') + '> ' + (isDe ? 'Nur aktive' : 'Active only') + '</label>' +
+      '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="mShowDone" ' + (mState.showCompletedQuests ? 'checked' : '') + '> ' + (isDe ? 'Erledigt' : 'Completed') + '</label>' +
+    '</div>';
+  box.appendChild(ctrl);
+  document.getElementById("mQScMap").onclick = () => { mState.questTabScope = "map"; renderQuests(); };
+  document.getElementById("mQScNoMap").onclick = () => { mState.questTabScope = "nomap"; renderQuests(); };
+  document.getElementById("mQScStory").onclick = () => { mState.questTabScope = "story"; renderQuests(); };
+  document.getElementById("mQuestSearch").oninput = e => { mState.questSearch = e.target.value.trim().toLowerCase(); renderQuests(); };
+  document.getElementById("mOnlyAct").onchange = e => { mState.onlyActiveQuests = e.target.checked; renderQuests(); };
+  document.getElementById("mShowDone").onchange = e => { mState.showCompletedQuests = e.target.checked; renderQuests(); };
+
+  const byTask = new Map();
+  const traders = new Set();
+  (mapObj.questObjectives || []).forEach((o, idx) => {
+    if (!o.taskId) return;
+    const tr = mTraderName(o.trader);
+    if (tr) traders.add(tr);
+    if (!byTask.has(o.taskId)) byTask.set(o.taskId, { taskId: o.taskId, name: tField(o, "taskName"), trader: tr, objs: [] });
+    byTask.get(o.taskId).objs.push({ o, idx });
+  });
+  const trSel = document.getElementById("mTraderSel");
+  for (const tr of [...traders].sort()) {
+    const opt = document.createElement("option");
+    opt.value = tr; opt.textContent = tr;
+    trSel.appendChild(opt);
+  }
+  trSel.value = traders.has(mState.questTrader) ? mState.questTrader : "ALL";
+  trSel.onchange = e => { mState.questTrader = e.target.value; renderQuests(); };
+
+  for (const q of [...byTask.values()].sort((a, b) => a.name.localeCompare(b.name))) {
+    const done = mState.completedQuests.has(q.taskId) || (q.objs.length > 0 && q.objs.every(({ o, idx }) => isObjDone(scopeKey, o, idx)));
+    const sel = mState.selectedQuests.has(q.taskId) && !done;
+    if ((done && !mState.showCompletedQuests) || (mState.onlyActiveQuests && !sel)) continue;
+    if (mState.questSearch && !q.name.toLowerCase().includes(mState.questSearch)) continue;
+    if (trSel.value !== "ALL" && q.trader !== trSel.value) continue;
+
+    const card = document.createElement("div");
+    card.className = "card";
+    const hdr = document.createElement("div");
+    hdr.className = "card-hdr";
+    const left = document.createElement("label");
+    left.style.cssText = "display:flex;align-items:center;gap:8px;flex:1;";
+    const qChk = document.createElement("input");
+    qChk.type = "checkbox"; qChk.checked = sel; qChk.style.cssText = "width:18px;height:18px;accent-color:var(--accent);";
+    qChk.onchange = async () => {
+      if (qChk.checked) { mState.completedQuests.delete(q.taskId); mState.selectedQuests.add(q.taskId); }
+      else mState.selectedQuests.delete(q.taskId);
+      renderQuests(); renderPacklist(); renderMarkers(); await pushMobileChangeToPc();
+    };
+    left.appendChild(qChk);
+    left.innerHTML += '<div><div class="card-title">' + q.name + '</div><div class="card-sub">' + (q.trader || "") + ' • ' + q.objs.length + ' Spot(s)</div></div>';
+    left.querySelector("input").checked = sel;
+    left.querySelector("input").onchange = qChk.onchange;
+
+    const infoBtn = document.createElement("button");
+    infoBtn.textContent = "📖";
+    infoBtn.onclick = () => {
+      const dQ = findQuestForDossier(q.taskId, mState.currentMapKey);
+      if (dQ && typeof openQuestDossierModal === "function") openQuestDossierModal(dQ);
+    };
+    hdr.appendChild(left); hdr.appendChild(infoBtn);
+    card.appendChild(hdr);
+
+    if (sel) {
+      for (const { o, idx } of q.objs) {
+        const oDone = isObjDone(scopeKey, o, idx);
+        const row = document.createElement("label");
+        row.className = "obj-row" + (oDone ? " done" : "");
+        const chk = document.createElement("input");
+        chk.type = "checkbox"; chk.checked = oDone;
+        chk.onchange = async () => {
+          const uid = getObjUid(scopeKey, o, idx), sk = getStableObjKey(scopeKey, o);
+          if (chk.checked) { mState.completedObjectives.add(uid); mState.completedObjectives.add(sk); }
+          else { mState.completedObjectives.delete(uid); mState.completedObjectives.delete(sk); }
+          renderQuests(); renderPacklist(); renderMarkers(); await pushMobileChangeToPc();
+        };
+        const txt = document.createElement("div");
+        txt.style.flex = "1";
+        txt.textContent = tField(o, "description") + (o.floor ? " [" + formatFloor(o.floor) + "]" : "");
+        row.appendChild(chk); row.appendChild(txt);
+        card.appendChild(row);
+      }
+    }
+    box.appendChild(card);
+  }
+}
+
+mState.packSearch = "";
+mState.packCollapsed = new Set();
+mState.doorCycleIdx = new Map();
+
+function focusMapPoint(px, py) {
+  if (px == null || py == null || isNaN(Number(px)) || isNaN(Number(py))) return;
+  document.querySelector('.nav-btn[data-tab="viewMap"]')?.click();
+  const st = document.getElementById("mapStage");
+  const sw = st.clientWidth || window.innerWidth, sh = st.clientHeight || (window.innerHeight - 150);
+  const [vbx, vby, vbw, vbh] = mState.vb;
+  mState.zoom = Math.max(mState.zoom, 2.2);
+  const mx = ((px - vbx) / vbw) * mState.mapW * mState.zoom;
+  const my = ((py - vby) / vbh) * mState.mapH * mState.zoom;
+  const pt = mapPtToStage(mx, my);
+  mState.panX += (sw * 0.5 - pt.x);
+  mState.panY += (sh * 0.5 - pt.y);
+  applyTransform();
+}
+
+async function openMobileKeyDetails(kObj) {
+  if (!kObj) return;
+  const isDe = mState.lang === "de";
+  const name = tField(kObj, "name") || kObj.id;
+  const lines = [];
+  if (kObj.avg24hPrice) lines.push((isDe ? "💰 Flohmarkt (24h Ø): ~" : "💰 Flea Market (24h avg): ~") + kObj.avg24hPrice.toLocaleString() + " ₽");
+  if (kObj.traders?.length) lines.push("\n" + (isDe ? "🏪 Händler:" : "🏪 Traders:") + "\n• " + kObj.traders.join("\n• "));
+
+  const spawns = kObj.mapSpawns || [];
+  lines.push("\n" + (isDe ? "📍 Feste Karten-Spawns:" : "📍 Fixed Map Spawns:"));
+  if (!spawns.length) {
+    lines.push(isDe ? "• Keine festen Spawns (Jacken / Aktenschränke / Scav-Taschen)" : "• No fixed spawns (Jackets / Filing Cabinets / Scav Bags)");
+  } else {
+    for (const sp of spawns) {
+      const mName = tField(mState.maps[sp.mapKey], "name") || sp.mapKey;
+      lines.push("• " + mName + (sp.floor ? " (" + formatFloor(sp.floor) + ")" : ""));
+    }
+  }
+
+  const doors = [];
+  for (const [mk, mo] of Object.entries(mState.maps)) {
+    for (const lk of mo?.locks || []) {
+      if (lk.key?.id === kObj.id) doors.push({ mk, mo, lk });
+    }
+  }
+
+  const reqQuests = new Map();
+  for (const [mk, mo] of Object.entries(mState.maps)) {
+    for (const o of mo?.questObjectives || []) {
+      if ((o.neededKeys || []).some(k => k?.id === kObj.id)) {
+        reqQuests.set(o.taskId, { taskId: o.taskId, mk, name: tField(o, "taskName") || o.taskId });
+      }
+    }
+  }
+
+  const btns = [];
+  if (spawns.length > 0) {
+    const bSp = document.createElement("button");
+    bSp.style.cssText = "width:100%;text-align:left;";
+    bSp.textContent = isDe ? "📍 Auf Spawn zoomen" : "📍 Zoom to Key Spawn";
+    bSp.onclick = async () => {
+      const sp = spawns[0];
+      mState.activeKeySpawns.add(kObj.id);
+      if (sp.mapKey && sp.mapKey !== mState.currentMapKey) await loadMap(sp.mapKey);
+      switchToFloorOf(sp.floor);
+      renderMarkers(); closeSheet();
+      const useSat = isSatActive(mState.maps[mState.currentMapKey]);
+      focusMapPoint(useSat && sp.sat_px != null ? sp.sat_px : sp.px, useSat && sp.sat_py != null ? sp.sat_py : sp.py);
+    };
+    btns.push(bSp);
+  }
+
+  if (doors.length > 0) {
+    const bDoor = document.createElement("button");
+    bDoor.className = "accent";
+    bDoor.style.cssText = "width:100%;";
+    const curI = mState.doorCycleIdx.get(kObj.id) || 0;
+    bDoor.textContent = (isDe ? "🚪 Passende Tür(en) zeigen (" : "🚪 Show Matching Door(s) (") + ((curI % doors.length) + 1) + "/" + doors.length + ")";
+    bDoor.onclick = async () => {
+      const idx = mState.doorCycleIdx.get(kObj.id) || 0;
+      const d = doors[idx % doors.length];
+      mState.doorCycleIdx.set(kObj.id, idx + 1);
+      mState.filters.showAllLocks = true;
+      if (d.mk !== mState.currentMapKey) await loadMap(d.mk);
+      switchToFloorOf(d.lk.floor);
+      renderMarkers();
+      const useSat = isSatActive(mState.maps[mState.currentMapKey]);
+      focusMapPoint(useSat && d.lk.sat_px != null ? d.lk.sat_px : d.lk.px, useSat && d.lk.sat_py != null ? d.lk.sat_py : d.lk.py);
+      bDoor.textContent = (isDe ? "🚪 Passende Tür(en) zeigen (" : "🚪 Show Matching Door(s) (") + (((idx + 1) % doors.length) + 1) + "/" + doors.length + ")";
+    };
+    btns.push(bDoor);
+  }
+
+  for (const rq of reqQuests.values()) {
+    const bQ = document.createElement("button");
+    bQ.style.cssText = "width:100%;text-align:left;";
+    bQ.textContent = "📖 → " + rq.name;
+    bQ.onclick = () => {
+      closeSheet();
+      const dQ = findQuestForDossier(rq.taskId, rq.mk);
+      if (dQ && typeof openQuestDossierModal === "function") openQuestDossierModal(dQ);
+    };
+    btns.push(bQ);
+  }
+
+  const wikiSlug = encodeURIComponent((kObj.name_en || name).replace(/\s+/g, "_"));
+  const bWiki = document.createElement("button");
+  bWiki.style.cssText = "width:100%;text-align:left;";
+  bWiki.textContent = isDe ? "🔗 Tarkov Wiki öffnen" : "🔗 Open Tarkov Wiki";
+  bWiki.onclick = () => window.open("https://" + "escapefromtarkov.fandom." + "com/wiki/" + wikiSlug, "_blank");
+  btns.push(bWiki);
+
+  openSheet(isDe ? "Schlüssel-Fundort" : "Key Location", name, lines.join("\n"), [], btns);
+}
+
+function renderPacklist() {
+  const mapObj = mState.maps[mState.currentMapKey];
+  const box = document.getElementById("packBody");
+  box.innerHTML = "";
+  if (!mapObj) return;
+  const isDe = mState.lang === "de";
+
+  const topCard = document.createElement("div");
+  topCard.className = "card";
+  topCard.style.cssText = "display:flex;flex-direction:column;gap:8px;";
+  topCard.innerHTML = '<input id="mPackSearch" type="text" placeholder="' + (isDe ? '🔍 Item / Schlüssel / Quest suchen...' : '🔍 Filter item / key / quest...') + '" value="' + (mState.packSearch || "") + '" style="width:100%;">';
+  const bar = document.createElement("div");
+  bar.style.cssText = "display:flex;gap:8px;";
+  const bScope = document.createElement("button");
+  bScope.style.flex = "1";
+  bScope.textContent = mState.packScope === "all" ? (isDe ? "🌐 Alle Maps" : "🌐 All Maps") : (isDe ? "📍 Nur diese Map" : "📍 This Map");
+  bScope.onclick = () => { mState.packScope = mState.packScope === "all" ? "current" : "all"; renderPacklist(); };
+  const bGroup = document.createElement("button");
+  bGroup.style.flex = "1";
+  bGroup.textContent = mState.packGroupBy === "quest" ? (isDe ? "📋 Nach Quest" : "📋 By Quest") : (isDe ? "🗺️ Nach Karte" : "🗺️ By Map");
+  bGroup.onclick = () => { mState.packGroupBy = mState.packGroupBy === "quest" ? "map" : "quest"; renderPacklist(); };
+  bar.append(bScope, bGroup);
+  topCard.appendChild(bar);
+  box.appendChild(topCard);
+  document.getElementById("mPackSearch").oninput = e => { mState.packSearch = e.target.value.trim().toLowerCase(); renderPacklist(); };
+
+  const allKeysLookup = new Map();
+  for (const mo of Object.values(mState.maps)) {
+    for (const o of mo?.questObjectives || []) for (const k of o.neededKeys || []) if (k?.id) allKeysLookup.set(k.id, { ...k, ...allKeysLookup.get(k.id) });
+    for (const lk of mo?.locks || []) if (lk.key?.id && !allKeysLookup.has(lk.key.id)) allKeysLookup.set(lk.key.id, lk.key);
+  }
+
+  const keys = new Map(), items = new Map(), seenObj = new Set();
+  const entries = mState.packScope === "all" ? Object.entries(mState.maps) : [[mState.currentMapKey, mapObj]];
+  for (const [mk, mo] of entries) {
+    if (!mo || mk === "no-map" || mk === "story-chapters") continue;
+    const mTitle = tField(mo, "name") || mk;
+    (mo.questObjectives || []).forEach((o, idx) => {
+      if (!mState.selectedQuests.has(o.taskId) || mState.completedQuests.has(o.taskId) || isObjDone(mk, o, idx)) return;
+      const qTitle = tField(o, "taskName") || o.taskId;
+      for (const k of o.neededKeys || []) {
+        if (!k?.id) continue;
+        if (!keys.has(k.id)) keys.set(k.id, { ...(allKeysLookup.get(k.id) || k), maps: new Map(), quests: new Map() });
+        keys.get(k.id).maps.set(mk, mTitle);
+        keys.get(k.id).quests.set(o.taskId, { taskId: o.taskId, name: qTitle, mapKey: mk });
+      }
+      const oSig = mk + "_" + (o.objectiveId || (o.taskId + "_" + o.description_en));
+      if (!seenObj.has(oSig)) {
+        seenObj.add(oSig);
+        for (const it of o.requiredItems || []) {
+          if (!it?.id) continue;
+          const cnt = Number(it.count) || 1;
+          if (!items.has(it.id)) items.set(it.id, { ...it, totalCount: 0, maps: new Map(), mapCounts: new Map(), quests: new Map() });
+          const entry = items.get(it.id);
+          entry.totalCount += cnt;
+          entry.maps.set(mk, mTitle);
+          entry.mapCounts.set(mk, (entry.mapCounts.get(mk) || 0) + cnt);
+          const prevQ = entry.quests.get(o.taskId);
+          entry.quests.set(o.taskId, { taskId: o.taskId, name: qTitle, mapKey: mk, count: (prevQ?.count || 0) + cnt });
+        }
+      }
+    });
+  }
+
+  const renderGroupedSection = (secTitle, rawList, type, rightHdrBtn, renderRowFn) => {
+    const q = mState.packSearch;
+    const filtered = rawList.filter(e => !q || (tField(e, "name") || e.id || "").toLowerCase().includes(q)
+      || [...(e.quests?.values() || [])].some(qr => (qr.name || "").toLowerCase().includes(q))
+      || [...(e.maps?.values() || [])].some(mn => (mn || "").toLowerCase().includes(q)));
+
+    const sec = document.createElement("div");
+    sec.className = "card";
+    const hdr = document.createElement("div");
+    hdr.className = "card-hdr";
+    hdr.innerHTML = '<span class="card-title">' + secTitle + ' (' + filtered.length + ')</span>';
+    if (rightHdrBtn) hdr.appendChild(rightHdrBtn);
+    sec.appendChild(hdr);
+
+    if (!filtered.length) {
+      sec.innerHTML += '<div class="card-sub">' + (type === "key" ? (isDe ? "Keine Schlüssel nötig." : "No keys required.") : (isDe ? "Keine Marker oder Items nötig." : "No markers or items required.")) + '</div>';
+      box.appendChild(sec);
+      return;
+    }
+
+    const groups = new Map();
+    for (const item of filtered) {
+      if (mState.packGroupBy === "quest") {
+        for (const qr of item.quests?.values() || []) {
+          if (!groups.has(qr.taskId)) groups.set(qr.taskId, { title: qr.name, items: [] });
+          groups.get(qr.taskId).items.push(item);
+        }
+      } else {
+        for (const [mk, mName] of item.maps?.entries() || []) {
+          if (!groups.has(mk)) groups.set(mk, { title: mName, items: [] });
+          groups.get(mk).items.push(item);
+        }
+      }
+    }
+
+    for (const [gKey, grp] of [...groups.entries()].sort((a, b) => a[1].title.localeCompare(b[1].title))) {
+      const colId = type + "::" + mState.packGroupBy + "::" + gKey;
+      const isCol = mState.packCollapsed.has(colId);
+      const gBox = document.createElement("div");
+      gBox.style.cssText = "margin-top:8px;border:1px solid var(--border);border-radius:8px;background:var(--panel);overflow:hidden;";
+      const gHdr = document.createElement("div");
+      gHdr.style.cssText = "padding:7px 10px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;font-size:0.8rem;font-weight:700;background:rgba(255,255,255,0.03);";
+      gHdr.innerHTML = '<span>' + (isCol ? '▸ ' : '▾ ') + grp.title + '</span><span style="color:var(--accent);">' + grp.items.length + '</span>';
+      gHdr.onclick = () => { if (mState.packCollapsed.has(colId)) mState.packCollapsed.delete(colId); else mState.packCollapsed.add(colId); renderPacklist(); };
+      gBox.appendChild(gHdr);
+      if (!isCol) {
+        for (const it of grp.items) gBox.appendChild(renderRowFn(it, gKey));
+      }
+      sec.appendChild(gBox);
+    }
+    box.appendChild(sec);
+  };
+
+  renderGroupedSection(isDe ? "📦 Marker & Items" : "📦 Markers & Items", [...items.values()], "item", null, (it, gKey) => {
+    const row = document.createElement("div");
+    row.className = "obj-row";
+    row.style.alignItems = "center";
+    const cnt = (mState.packGroupBy === "quest" && gKey && it.quests?.has(gKey)) ? it.quests.get(gKey).count : ((mState.packGroupBy === "map" && gKey && it.mapCounts?.has(gKey)) ? it.mapCounts.get(gKey) : it.totalCount);
+    const qList = [...(it.quests?.values() || [])];
+    row.innerHTML = (it.iconLink ? '<img src="' + it.iconLink + '" style="width:28px;height:28px;object-fit:contain;">' : "📦") +
+      '<span style="flex:1;">' + (cnt > 1 ? '<strong>' + cnt + 'x</strong> ' : '') + (tField(it, "name") || it.id) + '</span>' +
+      (qList.length ? '<span style="font-size:0.78rem;color:var(--accent);font-weight:700;">📖' + (qList.length > 1 ? ' (' + qList.length + ')' : '') + '</span>' : '');
+    row.onclick = () => {
+      if (!qList.length) return;
+      const dQ = findQuestForDossier(qList[0].taskId, qList[0].mapKey);
+      if (dQ && typeof openQuestDossierModal === "function") openQuestDossierModal(dQ);
+    };
+    return row;
+  });
+
+  let allKeysBtn = null;
+  if (keys.size > 0) {
+    allKeysBtn = document.createElement("button");
+    allKeysBtn.style.cssText = "padding:3px 9px;font-size:0.74rem;";
+    const allOn = [...keys.keys()].every(kid => mState.activeKeySpawns.has(kid));
+    allKeysBtn.textContent = allOn ? (isDe ? "Alle aus" : "All off") : (isDe ? "Alle an" : "All on");
+    allKeysBtn.onclick = async () => {
+      if (allOn) for (const kid of keys.keys()) mState.activeKeySpawns.delete(kid);
+      else for (const kid of keys.keys()) mState.activeKeySpawns.add(kid);
+      renderMarkers(); renderPacklist(); await pushMobileChangeToPc();
+    };
+  }
+  renderGroupedSection(isDe ? "🔑 Schlüssel" : "🔑 Keys", [...keys.values()], "key", allKeysBtn, (k) => {
+    const row = document.createElement("div");
+    row.className = "obj-row";
+    row.style.alignItems = "center";
+    const chk = document.createElement("input");
+    chk.type = "checkbox"; chk.checked = mState.activeKeySpawns.has(k.id);
+    chk.onchange = async () => {
+      if (chk.checked) mState.activeKeySpawns.add(k.id);
+      else mState.activeKeySpawns.delete(k.id);
+      renderMarkers(); renderPacklist(); await pushMobileChangeToPc();
+    };
+    const info = document.createElement("div");
+    info.style.cssText = "flex:1;display:flex;align-items:center;gap:8px;min-width:0;";
+    info.innerHTML = (k.iconLink ? '<img src="' + k.iconLink + '" style="width:28px;height:28px;object-fit:contain;">' : "🔑") +
+      '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + (tField(k, "name") || k.id) + '</span>' +
+      (k.avg24hPrice ? '<span style="font-size:0.76rem;color:#fbbf24;font-weight:700;">' + Math.round(k.avg24hPrice / 1000) + 'k ₽</span>' : '');
+    info.onclick = () => openMobileKeyDetails(k);
+    row.append(chk, info);
+    return row;
+  });
+
+  const manualIds = [...mState.activeKeySpawns].filter(kid => !keys.has(kid) && allKeysLookup.has(kid));
+  if (manualIds.length > 0) {
+    const manCard = document.createElement("div");
+    manCard.className = "card";
+    const mHdr = document.createElement("div");
+    mHdr.className = "card-hdr";
+    mHdr.innerHTML = '<span class="card-title">' + (isDe ? "🗝️ Eingeblendete Spawns" : "🗝️ Shown Spawns") + ' (' + manualIds.length + ')</span>';
+    const clearBtn = document.createElement("button");
+    clearBtn.style.cssText = "padding:3px 9px;font-size:0.74rem;";
+    clearBtn.textContent = isDe ? "Alle aus" : "All off";
+    clearBtn.onclick = async () => { for (const kid of manualIds) mState.activeKeySpawns.delete(kid); renderMarkers(); renderPacklist(); await pushMobileChangeToPc(); };
+    mHdr.appendChild(clearBtn);
+    manCard.appendChild(mHdr);
+    for (const kid of manualIds) {
+      const k = allKeysLookup.get(kid);
+      const row = document.createElement("div");
+      row.className = "obj-row";
+      row.style.alignItems = "center";
+      const chk = document.createElement("input");
+      chk.type = "checkbox"; chk.checked = true;
+      chk.onchange = async () => { mState.activeKeySpawns.delete(kid); renderMarkers(); renderPacklist(); await pushMobileChangeToPc(); };
+      const span = document.createElement("span");
+      span.style.cssText = "flex:1;display:flex;align-items:center;gap:8px;";
+      span.innerHTML = (k.iconLink ? '<img src="' + k.iconLink + '" style="width:26px;height:26px;object-fit:contain;">' : "🗝️") + '<span>' + (tField(k, "name") || kid) + '</span>';
+      span.onclick = () => openMobileKeyDetails(k);
+      row.append(chk, span);
+      manCard.appendChild(row);
+    }
+    box.appendChild(manCard);
+  }
+}
+
+function renderMobileSettings() {
+  const box = document.getElementById("settingsBody");
+  if (!box) return;
+  const isDe = mState.lang === "de";
+  box.innerHTML =
+    '<div class="card" style="display:flex;flex-direction:column;gap:10px;">' +
+      '<div class="card-title">' + (isDe ? '🎨 Design & Farbschema' : '🎨 UI Theme & Colors') + '</div>' +
+      '<div style="display:flex;gap:8px;align-items:center;">' +
+        '<select id="mThemeSel" style="flex:1;max-width:none;">' +
+          '<option value="blackred">🔴 Rot & Schwarz</option>' +
+          '<option value="cyber">💠 Cyber Blue</option>' +
+          '<option value="tarkov">🏆 Tarkov Gold</option>' +
+          '<option value="nvg">🟢 BEAR Night-Vision</option>' +
+          '<option value="stealth">🟣 Cultist Violet</option>' +
+          '<option value="custom">🖌️ Eigene Farbe</option>' +
+        '</select>' +
+        '<input type="color" id="mColorPick" value="' + (mState.customAccent || "#ef4444") + '" style="width:42px;height:36px;padding:2px;border-radius:8px;border:1px solid var(--border);background:transparent;">' +
+      '</div>' +
+    '</div>' +
+    '<div class="card" style="display:flex;flex-direction:column;gap:10px;">' +
+      '<div class="card-title">' + (isDe ? '⚙️ Spiel & Sprache' : '⚙️ Game & Language') + '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+        '<button id="mBtnLang">🌐 Sprache: ' + mState.lang.toUpperCase() + '</button>' +
+        '<button id="mBtnMode">🎮 Modus: ' + mState.gameMode.toUpperCase() + '</button>' +
+        '<button id="mBtnFac">🪖 Fraktion: ' + mState.faction.toUpperCase() + '</button>' +
+        '<button id="mBtnZoom">🛰️ Sat-Zoom: Z' + mState.satZoom + '</button>' +
+      '</div>' +
+    '</div>';
+
+  const thSel = document.getElementById("mThemeSel");
+  const colPick = document.getElementById("mColorPick");
+  thSel.value = mState.uiTheme;
+  thSel.onchange = async () => { mState.uiTheme = thSel.value; applyMobileTheme(); await pushMobileChangeToPc(); };
+  colPick.oninput = async () => { mState.customAccent = colPick.value; mState.uiTheme = "custom"; thSel.value = "custom"; applyMobileTheme(); await pushMobileChangeToPc(); };
+  document.getElementById("mBtnLang").onclick = async () => { mState.lang = mState.lang === "de" ? "en" : "de"; populateMapSelect(); renderMobileSettings(); renderQuests(); renderPacklist(); renderMarkers(); await pushMobileChangeToPc(); };
+  document.getElementById("mBtnMode").onclick = async () => {
+    mState.gameMode = mState.gameMode === "pve" ? "pvp" : "pve";
+    const mr = await fetch("/Tarkov_Map_Daten/tarkov_master_maps_" + mState.gameMode + ".json?v=" + Date.now());
+    if (mr.ok) mState.maps = await mr.json();
+    populateMapSelect(); await loadMap(mState.currentMapKey); renderMobileSettings(); await pushMobileChangeToPc();
+  };
+  document.getElementById("mBtnFac").onclick = async () => {
+    const order = ["pmc", "scav", "all"];
+    mState.faction = order[(order.indexOf(mState.faction) + 1) % order.length];
+    renderMobileSettings(); renderMarkers(); await pushMobileChangeToPc();
+  };
+  document.getElementById("mBtnZoom").onclick = async () => {
+    mState.satZoom = mState.satZoom === "4" ? "3" : "4";
+    await loadMap(mState.currentMapKey); renderMobileSettings();
+  };
+}
+
+let _missedPings = 0;
+async function pollLiveSync() {
+  const pill = document.getElementById("raidPill");
+  const isDe = mState.lang === "de";
+  try {
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), 2500);
+    const r = await fetch("/api/live-sync?map=" + encodeURIComponent(mState.currentMapKey) + "&delss=0", { cache: "no-store", signal: ctrl.signal });
+    clearTimeout(tm);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    _missedPings = 0;
+    pill.style.borderColor = "";
+    pill.style.color = "";
+    if (d.inRaid && d.raidStartTs) {
+      const sec = Math.max(0, Math.floor((Date.now() - Date.parse(d.raidStartTs.replace(" ", "T"))) / 1000));
+      const mm = String(Math.floor(sec / 60)).padStart(2, "0"), ss = String(sec % 60).padStart(2, "0");
+      const mName = tField(mState.maps[d.lastMap], "name") || d.lastMap || "Raid";
+      pill.className = "pill inraid";
+      pill.textContent = "🟢 " + mName + " • " + mm + ":" + ss;
+    } else {
+      pill.className = "pill";
+      pill.textContent = isDe ? "⚪ Im Menü" : "⚪ In Menu";
+    }
+    if (mState.autoFollow && d.inRaid && d.lastMap && mState.maps[d.lastMap] && d.lastMap !== mState.currentMapKey) {
+      await loadMap(d.lastMap);
+    }
+    if (d.gps && d.gps.id && d.gps.id !== mState.lastGpsId) {
+      mState.lastGpsId = d.gps.id;
+      mState.gps = d.gps;
+      switchToFloorOf(d.gps.floor);
+      renderMarkers();
+      if (mState.autoFollow) centerOnGps();
+    }
+  } catch (e) {
+    _missedPings++;
+    if (_missedPings >= 2 && pill) {
+      pill.className = "pill";
+      pill.style.borderColor = "#ef4444";
+      pill.style.color = "#f87171";
+      pill.textContent = isDe ? "🔴 PC nicht verbunden" : "🔴 PC Disconnected";
+    }
+  }
+}
+
+function setupTouch() {
+  const st = document.getElementById("mapStage");
+  let pts = new Map(), lastDist = 0, lastMid = null, movedPx = 0;
+  st.addEventListener("pointerdown", e => {
+    if (e.target.closest(".fab, .floor-strip")) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    lastDist = 0; lastMid = null;
+    if (pts.size === 1) movedPx = 0;
+  });
+  st.addEventListener("click", e => {
+    if (e.target.closest(".fab, .floor-strip")) return;
+    if (movedPx > 10) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
+  st.addEventListener("pointermove", e => {
+    if (!pts.has(e.pointerId)) return;
+    const prev = pts.get(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    movedPx += Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
+    if (pts.size === 1) {
+      mState.panX += (e.clientX - prev.x);
+      mState.panY += (e.clientY - prev.y);
+      applyTransform();
+    } else if (pts.size === 2) {
+      const [p1, p2] = [...pts.values()];
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+      if (lastDist > 0 && lastMid) {
+        const rect = st.getBoundingClientRect();
+        const mx = mid.x - rect.left, my = mid.y - rect.top;
+        const factor = dist / lastDist;
+        const newZ = Math.min(Math.max(mState.zoom * factor, 0.12), 25);
+        const realF = newZ / mState.zoom;
+        mState.panX = mx - (mx - mState.panX) * realF + (mid.x - lastMid.x);
+        mState.panY = my - (my - mState.panY) * realF + (mid.y - lastMid.y);
+        mState.zoom = newZ;
+        applyTransform();
+      }
+      lastDist = dist; lastMid = mid;
+    }
+  });
+  const endPt = e => { pts.delete(e.pointerId); lastDist = 0; lastMid = null; };
+  st.addEventListener("pointerup", endPt);
+  st.addEventListener("pointercancel", endPt);
+}
+
+document.querySelectorAll(".nav-btn").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById(btn.dataset.tab).classList.add("active");
+    closeSheet();
+    if (btn.dataset.tab === "viewMap") applyTransform();
+    if (btn.dataset.tab === "viewSettings") renderMobileSettings();
+  };
+});
+
+document.getElementById("mapSel").onchange = e => loadMap(e.target.value);
+document.getElementById("btnStyle").onclick = () => {
+  mState.mapStyle = mState.mapStyle === "satellite" ? "abstract" : "satellite";
+  loadMap(mState.currentMapKey);
+};
+document.getElementById("btnFilters").onclick = openFilterSheet;
+document.getElementById("btnAutoFollow").onclick = function() {
+  mState.autoFollow = !mState.autoFollow;
+  this.classList.toggle("active", mState.autoFollow);
+};
+const bindTap = (id, fn) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener("pointerdown", e => e.stopPropagation());
+  el.addEventListener("click", e => { e.stopPropagation(); fn(); });
+};
+bindTap("btnFullscreen", () => {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  } else {
+    document.exitFullscreen?.().catch(() => {});
+  }
+});
+bindTap("btnRotateMap", () => { mState.rotation = ((mState.rotation || 0) + 45) % 360; applyTransform(); });
+bindTap("btnGpsCenter", centerOnGps);
+bindTap("btnResetView", () => { mState.rotation = 0; resetView(); });
+
+(async () => {
+  setupTouch();
+  await syncFromServerBackup(true);
+  await loadMap(mState.currentMapKey);
+  renderMobileSettings();
+  await pollLiveSync();
+  setInterval(() => syncFromServerBackup(false), 1200);
+  setInterval(pollLiveSync, 900);
+  if ("wakeLock" in navigator) {
+    try { await navigator.wakeLock.request("screen"); } catch (e) {}
+  }
+})();
+const state = mState;
+const els = { questSearch: null, traderFilter: null };
+function tUi(k) { return ({ closeBtn: mState.lang === "de" ? "✕ Schließen" : "✕ Close" })[k] || k; }
+function getTraderName(tr) { return mTraderName(tr); }
+function formatFloorName(fl) { return formatFloor(fl); }
+function getItemIconStyle() { return "height:54px;width:auto;object-fit:contain;background:#090c11;border:1px solid var(--border);border-radius:6px;padding:2px;"; }
+function savePrefs() { pushMobileChangeToPc(); }
+function renderQuestList() { renderQuests(); }
+function findQuestForDossier(taskId, prefMap) {
+  for (const mk of [prefMap, mState.currentMapKey, "no-map", "story-chapters", ...Object.keys(mState.maps)].filter(Boolean)) {
+    const mo = mState.maps[mk];
+    const objs = (mo?.questObjectives || []).filter(o => o.taskId === taskId);
+    if (objs.length) {
+      const f = objs[0];
+      return { taskId, name: tField(f, "taskName"), traderName: mTraderName(f.trader), kappa: f.kappaRequired, objectives: objs.map((o, idx) => ({ ...o, _uid: getObjUid(mk, o, idx) })) };
+    }
+  }
+  return null;
+}
+</script>
+<script src="/quest_dossier.js"></script>
+</body>
+</html>

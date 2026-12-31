@@ -22,15 +22,17 @@
 
 | Funktion | Beschreibung |
 | :--- | :--- |
-| **🗺️ 2D- & Satellitenkarten** | Wechsle nahtlos zwischen übersichtlichen Etagen-Grundrissen (SVG) und hochauflösenden Satellitenkarten (`Zoom 3` bis `Zoom 6`). |
-| **🔄 Automatischer Live-Sync** | Liest deine lokalen Escape-from-Tarkov-Logdateien in Echtzeit aus, aktiviert angenommene Quests, hakt erledigte Teilziele/Marker automatisch ab und wechselt zur aktuellen Raid-Map & Fraktion (`PMC` / `Scav`). |
+| **🖥️ Eigene Desktop-App** | Startet per Doppelklick auf **`TarkovNav.vbs`** sauber im eigenen App-Fenster (oder Browser) inklusive System-Tray-Icon, integriertem Einrichtungs-Assistenten und ohne störende Konsolenfenster (`http://127.0.0.1:47820`). |
+| **🗺️ 2D- & Satellitenkarten** | Wechsle nahtlos zwischen übersichtlichen Etagen-Grundrissen (SVG) und hochauflösenden Satellitenkarten (`Zoom 3` bis `Zoom 6`) – inklusive **Winter-Customs** und **Icebreaker (13 Decks)**. |
+| **🔄 Automatischer Live-Sync** | Liest deine lokalen Escape-from-Tarkov-Logdateien in Echtzeit aus, aktiviert angenommene Quests, hakt erledigte Teilziele/Marker automatisch ab und wechselt zur aktuellen Raid-Map, Fraktion (`PMC` / `Scav`) & Raid-Modus. |
 | **⚔️ PvE- & PvP-Umschalter** | Erkennt deinen aktiven Spielmodus automatisch aus den Logs oder lässt dich jederzeit zwischen **PvE** und **PvP** wechseln – mit getrenntem Questfortschritt, Flohmarkt-Preisen und Boss-Spawnraten. |
 | **📍 Screenshot-GPS** | Erstelle im Spiel einen Screenshot (standardmäßig `Druck` / `PrintScreen` oder deine eigene Screenshot-Taste), um deine exakte Position, Etage und Blickrichtung direkt auf der Karte anzuzeigen. |
-| **🎒 Intelligente Raid-Packliste** | Sammelt automatisch alle benötigten Schlüssel (inkl. Schlüssel-Spawns & Flohmarkt-Preisen) sowie Quest-Items und Marker für deine aktiven Aufgaben. |
+| **📱 Handy / Tablet 2. Bildschirm** | Optionaler WLAN-Companion (`mobile.html`) per eingebautem **Offline-QR-Code** – Touch-Karte, Live-GPS, Zwei-Wege-Sync für Quests & Raid-Packliste, Quest-Dossiers und Farbschemata ganz ohne Cloud-Account. |
+| **🎒 Intelligente Raid-Packliste** | Sammelt automatisch alle benötigten Schlüssel (inkl. Fundort- & Türen-Navigation + Flohmarkt-Preisen) sowie Quest-Items und Marker für deine aktiven Aufgaben. |
 | **📋 Quest-Dossier & Büchsenmacher** | Schritt-für-Schritt-Guides, Spot-Referenzbilder, Belohnungen und vollständige Einkaufslisten für alle Büchsenmacher-Quests (*Gunsmith*). |
-| **⚡ 1-Klick-Launcher** | Alles läuft über `StartTarkovNav.bat` — automatische Python-/Paket-Installation, zweisprachiger Updater und automatische Fortsetzung abgebrochener Downloads. |
+| **🔄 In-App Patch- & Wipe-Updater** | Aktualisiere Karten, Quests, Wiki-Guides und Satelliten-Kacheln direkt in **Einstellungen (`⚙️`) → System & Updates** mit Live-Fortschritt und automatischer Kachel-Erkennung. |
 | **🧭 Karten-Rotation & Navi-Modus** | Drehe jede Karte beliebig nach links/rechts (`↺` / `↻`, pro Karte gespeichert) oder aktiviere den **Navi-Modus**, der die Karte per Screenshot-GPS automatisch in deine Blickrichtung dreht. |
-| **🚌 BTR-Stops, Schalter & Rätsel** | Einblendbare Marker für offizielle BTR-82A-Haltestellen, alle 39 Stromschalter & Alarm-Konsolen sowie Labyrinth-Kammer-Fallen & Rätsel-Werkzeuge. |
+| **🚌 BTR-Stops, Schalter & Rätsel** | Einblendbare Marker für offizielle BTR-82A-Haltestellen, alle 39 Stromschalter & Alarm-Konsolen, saisonale BattlePass-Dokumente sowie Labyrinth-Kammer-Fallen & Rätsel-Werkzeuge. |
 | **💾 100 % Portabel & Auto-Backup** | Alle Quests, Schlüssel, Rotationen, Designs und Einstellungen werden automatisch auf der Festplatte gesichert (`Backups/TarkovNav_State.json`) — einfach Browser wechseln oder den Ordner auf einen anderen PC kopieren. |
 
 ### 📸 Screenshots
@@ -45,20 +47,20 @@
 
 ## 🚀 Schnellstart (Windows)
 
-1. **Herunterladen:** Lade dieses Repository über **`Code` → `Download ZIP`** herunter und entpacke es in einen beliebigen Ordner.
-2. **Starten:** Doppelklicke auf **`StartTarkovNav.bat`**.
-   * **Automatische Einrichtung:** Falls Python oder benötigte Pakete fehlen, werden sie automatisch installiert.
+1. **Herunterladen:** Lade dieses Repository über **`Code` → `Download ZIP`** (oder unter **[Releases](../../releases)**) herunter und entpacke es in einen beliebigen Ordner.
+2. **Starten:** Doppelklicke auf **`TarkovNav.vbs`** *(oder auf `StartTarkovNav.bat`, falls du eine Konsolenansicht bevorzugst)*.
+   * **Automatischer Einrichtungs-Assistent:** Falls Python, benötigte Pakete oder Kartendaten beim ersten Start fehlen, installiert das Setup-Fenster alles vollautomatisch.
    * **Interaktive Auswahl:** Wähle direkt zu Beginn deine Sprache (`DE` / `EN`) und die gewünschte(n) Satellitenkarten-Auflösung(en) (`1`–`4` oder `all`).
    * **Automatischer Download:** Kartenvektoren, Koordinaten, Questdaten (PvE & PvP) und Spot-Referenzbilder werden vollautomatisch heruntergeladen und verknüpft.
-3. **Loslegen:** Dein Browser öffnet sich automatisch unter **`http://localhost:8000`** *(Sprache und PvE/PvP-Modus lassen sich oben rechts jederzeit umschalten)*.
+3. **Loslegen:** **TarkovNav** öffnet sich automatisch im eigenen App-Fenster unter **`http://127.0.0.1:47820`** *(optional kannst du unter Einstellungen → System & Updates eine Desktop-Verknüpfung anlegen)*.
 
 > [!TIP]
 > **Updates nach einem Tarkov-Patch oder Wipe:**  
-> Kein Terminal nötig! Starte einfach **`StartTarkovNav.bat`** und drücke innerhalb von 3 Sekunden **`[U]`**, um das zweisprachige Update-Menü zu öffnen.
+> Öffne einfach **Einstellungen (`⚙️`) → System & Updates** in TarkovNav und klicke auf **`Karten, Quests & Daten aktualisieren`**
 
 > [!NOTE]
-> **Saison- & Event-Marker (z. B. BP Docs):**  
-> Saisonale oder Event-bezogene Kartenmarker lassen sich jederzeit über die Filter-Checkboxen in der linken Seitenleiste ein- und ausblenden.
+> **Handy / Tablet als 2. Bildschirm im WLAN:**  
+> Standardmäßig läuft TarkovNav rein lokal auf `127.0.0.1`, damit beim normalen PC-Start keine Windows-Firewall-Abfrage erscheint. Um dein Handy oder Tablet im selben WLAN zu verbinden, öffne **Einstellungen (`⚙️`) → Handy (2. Screen)**, aktiviere den WLAN-Zugriff und scanne den Offline-QR-Code.
 
 ---
 
