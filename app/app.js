@@ -283,7 +283,7 @@ function isObjDone(mapKey, obj, idx) {
 function areAllTaskObjsDone(taskId) {
   let found = false;
   for (const [mKey, mObj] of Object.entries(state.maps)) {
-    if (mKey === "no-map" || mKey === "story-chapters" || !mObj) continue;
+    if (mKey === "story-chapters" || !mObj) continue;
     const list = mObj.questObjectives || [];
     for (let i = 0; i < list.length; i++) {
       if (list[i].taskId === taskId) {
@@ -312,6 +312,20 @@ function loadQuestProgressForMode(mode) {
   state.completedQuests = new Set(JSON.parse(localStorage.getItem("tq_completed_quests_" + m) || "[]"));
   state.completedObjectives = new Set(JSON.parse(localStorage.getItem("tq_completed_objectives_" + m) || "[]"));
   state.activeKeySpawns = new Set(JSON.parse(localStorage.getItem("tq_active_key_spawns_" + m) || "[]"));
+}
+
+function showDarkToast(msg, ok = true) {
+  let t = document.getElementById("tnDarkToast");
+  if (!t) {
+    t = document.createElement("div");
+    t.id = "tnDarkToast";
+    document.body.appendChild(t);
+  }
+  const edgeColor = ok ? "var(--accent, #c82828)" : "#f59e0b";
+  t.style.cssText = "position:fixed;bottom:24px;right:24px;z-index:99999;max-width:440px;white-space:pre-line;background:var(--panel, #0b0b0e);color:var(--text, #cbd5e1);border:1px solid var(--border, #231517);border-left:4px solid " + edgeColor + ";padding:12px 18px;border-radius:10px;font-size:0.86rem;font-weight:600;box-shadow:0 16px 40px rgba(0,0,0,0.88);backdrop-filter:blur(12px);transition:opacity 0.25s ease;opacity:1;";
+  t.textContent = msg;
+  clearTimeout(t._tm);
+  t._tm = setTimeout(() => { t.style.opacity = "0"; }, 4200);
 }
 
 function savePrefs() {
@@ -372,8 +386,8 @@ async function importBackupFile(file) {
     applyStaticI18n();
     savePrefs(); populateMapSelect();
     await loadMap(data.currentMapKey && state.maps[data.currentMapKey] ? data.currentMapKey : state.currentMapKey);
-    alert(state.lang === "de" ? "Backup erfolgreich geladen!" : "Backup loaded successfully!");
-  } catch (err) { alert((state.lang === "de" ? "Fehler beim Laden: " : "Error loading backup: ") + err.message); }
+    showDarkToast(state.lang === "de" ? "✅ Backup erfolgreich geladen!" : "✅ Backup loaded successfully!", true);
+} catch (err) { showDarkToast((state.lang === "de" ? "⚠️ Fehler beim Laden: " : "⚠️ Error loading backup: ") + err.message, false); }
 }
 
 let _cachedAvailZooms = null;
@@ -1430,9 +1444,9 @@ function renderQuestList() {
       e.stopPropagation();
       if (isDone && liveSyncState.enabled) {
         chk.checked = false;
-        alert(isDe
+        showDarkToast(isDe
           ? "Auto-Sync ist aktiv! Deaktiviere 'Quests & Marker-Spots automatisch abhaken' in den Einstellungen (⚙️), um erledigte Quests manuell zurückzusetzen."
-          : "Auto-Sync is active! Disable 'Auto-activate & check off quests & spots' in Settings (⚙️) first to manually re-enable completed quests.");
+          : "Auto-Sync is active! Disable 'Auto-activate & check off quests & spots' in Settings (⚙️) first to manually re-enable completed quests.", false);
         return;
       }
       if (chk.checked) {
@@ -1443,14 +1457,14 @@ function renderQuestList() {
       }
       savePrefs(); renderQuestList(); renderPacklist(); renderMarkers();
     };
-	
+
     doneBtn.onclick = (e) => {
       e.stopPropagation();
       if (isDone) {
         if (liveSyncState.enabled) {
-          alert(isDe
+          showDarkToast(state.lang === "de"
             ? "Auto-Sync ist aktiv! Deaktiviere 'Quests & Marker-Spots automatisch abhaken' in den Einstellungen (⚙️), um erledigte Quests manuell zurückzusetzen."
-            : "Auto-Sync is active! Disable 'Auto-activate & check off quests & spots' in Settings (⚙️) first to manually uncheck completed quests.");
+            : "Auto-Sync is active! Disable 'Auto-check quests & spots' in Settings (⚙️) to manually reset completed quests.", false);
           return;
         }
         clearAllDoneKeysForQuest();
@@ -3196,7 +3210,7 @@ exportBackupFile = async function() {
     });
     if (r.ok) {
       const res = await r.json();
-      alert((isDe ? "✅ Backup direkt im Programm-Ordner gespeichert:\nBackups/" : "✅ Backup saved directly in app folder:\nBackups/") + res.fileName);
+      showDarkToast((isDe ? "✅ Backup direkt im Programm-Ordner gespeichert:\nBackups/" : "✅ Backup saved directly in app folder:\nBackups/") + res.fileName, true);
       return;
     }
   } catch (e) {}
@@ -3284,7 +3298,7 @@ async function applyBackupObject(data, silent = false) {
   applyStaticI18n();
   origSavePrefsForBackup(); populateMapSelect();
   await loadMap(data.currentMapKey && state.maps[data.currentMapKey] ? data.currentMapKey : state.currentMapKey);
-  if (!silent) alert(state.lang === "de" ? "Backup erfolgreich geladen!" : "Backup loaded successfully!");
+  if (!silent) showDarkToast(state.lang === "de" ? "✅ Backup erfolgreich geladen!" : "✅ Backup loaded successfully!", true);
 }
 
 function ensureLiveSyncSettingsUI() {
@@ -3540,20 +3554,6 @@ function ensureLiveSyncSettingsUI() {
     };
   }
 
-  const showDarkToast = (msg, ok = true) => {
-    let t = document.getElementById("tnDarkToast");
-    if (!t) {
-      t = document.createElement("div");
-      t.id = "tnDarkToast";
-      document.body.appendChild(t);
-    }
-    const edgeColor = ok ? "var(--accent, #c82828)" : "#f59e0b";
-    t.style.cssText = "position:fixed;bottom:24px;right:24px;z-index:99999;background:var(--panel, #0b0b0e);color:var(--text, #cbd5e1);border:1px solid var(--border, #231517);border-left:4px solid " + edgeColor + ";padding:12px 18px;border-radius:10px;font-size:0.88rem;font-weight:600;box-shadow:0 16px 40px rgba(0,0,0,0.88);backdrop-filter:blur(12px);transition:opacity 0.25s ease;opacity:1;";
-    t.textContent = msg;
-    clearTimeout(t._tm);
-    t._tm = setTimeout(() => { t.style.opacity = "0"; }, 3400);
-  };
-
   const openInAppUpdatePicker = (defaultMode = "1") => {
     let ov = document.getElementById("tnUpdatePickerModal");
     if (ov) ov.remove();
@@ -3779,9 +3779,9 @@ function ensureLiveSyncSettingsUI() {
       if (!r.ok) return;
       const data = await r.json();
       if (!data.found) {
-        alert(de ? "Tarkov Logs-Ordner wurde nicht gefunden." : "Tarkov Logs folder not found.");
-        return;
-      }
+		showDarkToast(de ? "⚠️ Tarkov Logs-Ordner wurde nicht gefunden." : "⚠️ Tarkov Logs folder not found.", false);
+		return;
+	  }
       const taskNameLookup = new Map();
       for (const mObj of Object.values(state.maps || {})) {
         for (const o of mObj?.questObjectives || []) {
@@ -3834,14 +3834,14 @@ function ensureLiveSyncSettingsUI() {
       await pollTarkovLiveSync(true);
       savePrefs(); renderQuestList(); renderPacklist(); renderMarkers();
       if (reactivatedNames.length > 0) {
-        alert(de
-          ? ("✅ Log-Abgleich abgeschlossen! (" + reactivatedNames.length + " Quest(s) reaktiviert):\n\n• " + reactivatedNames.join("\n• ") + "\n\n(Einzelne Teilziele anderer laufender Quests blieben erhalten.)")
-          : ("✅ Log re-sync complete! (" + reactivatedNames.length + " quest(s) reactivated):\n\n• " + reactivatedNames.join("\n• ") + "\n\n(Individual objectives of other active quests were preserved.)"));
-      } else {
-        alert(de
-          ? "✅ Log-Abgleich abgeschlossen! Alle laufenden Quests sind bereits aktiv (einzelne Teilziele blieben erhalten)."
-          : "✅ Log re-sync complete! All active quests are already enabled (individual objectives were preserved).");
-      }
+  showDarkToast(de
+    ? ("✅ Log-Abgleich abgeschlossen! (" + reactivatedNames.length + " Quest(s) reaktiviert):\n• " + reactivatedNames.join("\n• "))
+    : ("✅ Log re-sync complete! (" + reactivatedNames.length + " quest(s) reactivated):\n• " + reactivatedNames.join("\n• ")), true);
+} else {
+  showDarkToast(de
+    ? "✅ Log-Abgleich abgeschlossen! Alle laufenden Quests sind bereits aktiv."
+    : "✅ Log re-sync complete! All active quests are already enabled.", true);
+}
     } catch (e) {}
   };
 }
@@ -4013,6 +4013,32 @@ async function pollTarkovLiveSync(forceApply = false) {
       for (const qid of data.started || []) {
         if (!state.completedQuests.has(qid) && !state.selectedQuests.has(qid)) {
           state.selectedQuests.add(qid); changed = true;
+        }
+      }
+
+      // Vorgaenger-Ketten auch fuer bereits aktive/erledigte Quests schliessen (z.B. BTR-Quests wie Sensory Analysis Part 2)
+      const prereqLookup = new Map();
+      for (const mObj of Object.values(state.maps || {})) {
+        for (const o of mObj?.questObjectives || []) {
+          if (o.taskId && Array.isArray(o.prerequisites) && o.prerequisites.length) {
+            prereqLookup.set(o.taskId, o.prerequisites.map(p => p.taskId).filter(Boolean));
+          }
+        }
+      }
+      const knownChain = new Set([...state.selectedQuests, ...state.completedQuests]);
+      let chainStep = true;
+      while (chainStep) {
+        chainStep = false;
+        for (const tid of [...knownChain]) {
+          for (const reqId of prereqLookup.get(tid) || []) {
+            if (!state.completedQuests.has(reqId)) {
+              state.completedQuests.add(reqId);
+              state.selectedQuests.delete(reqId);
+              knownChain.add(reqId);
+              changed = true;
+              chainStep = true;
+            }
+          }
         }
       }
       const ZONE_ALIASES = {
