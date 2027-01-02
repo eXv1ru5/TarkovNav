@@ -95,20 +95,19 @@ def restore_manual_overrides(lab_cfg):
 
 
 def update_tarkov_dev_all(session, lang="en", quick_api_only=False):
-    print(f"\n{BOLD_RED}=== [A] Downloading {'tarkov.dev Quest/Item Data' if quick_api_only else 'SVG Maps, Calibration & tarkov.dev Data'} ==={RESET}")
+    print(f"\n{BOLD_RED}=== [A] Downloading SVG Maps, Calibration & tarkov.dev Data ==={RESET}")
     print("  Thanks to tarkov.dev & the-hideout for providing open-source map & quest data!")
     os.makedirs(DATA_DIR, exist_ok=True)
-    if not quick_api_only:
-        try:
-            print("  [1/2] Downloading SVG map archive from GitHub...")
-            zip_res = session.get(SVG_ZIP_URL, timeout=30)
-            zip_res.raise_for_status()
-            svg_folder = os.path.join(DATA_DIR, "SVG_Maps")
-            with zipfile.ZipFile(io.BytesIO(zip_res.content)) as z:
-                z.extractall(svg_folder)
-            print(f"  {RED}[OK]{RESET} SVG maps extracted to '{svg_folder}'.")
-        except Exception as e:
-            print(f"  {RED}[!]{RESET} SVG ZIP skipped: {e}")
+    try:
+        print("  [1/2] Downloading SVG map archive from GitHub...")
+        zip_res = session.get(SVG_ZIP_URL, timeout=30)
+        zip_res.raise_for_status()
+        svg_folder = os.path.join(DATA_DIR, "SVG_Maps")
+        with zipfile.ZipFile(io.BytesIO(zip_res.content)) as z:
+            z.extractall(svg_folder)
+        print(f"  {RED}[OK]{RESET} SVG maps extracted to '{svg_folder}'.")
+    except Exception as e:
+        print(f"  {RED}[!]{RESET} SVG ZIP skipped: {e}")
 
     try:
         cal_url = "https" + ":" + "//raw.githubusercontent" + ".com/the-hideout/tarkov-dev/main/src/data/maps.json"
@@ -1032,6 +1031,15 @@ def main():
         if lang == "de":
             auto_translate_missing_de(master_data)
         json.dump(master_data, open(gm_master_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+
+    for helper_script in ("link_bp_images.py", "sync_bp_descriptions.py"):
+        if os.path.exists(helper_script):
+            try:
+                subprocess.run([sys.executable, helper_script], check=False)
+            except Exception:
+                pass
+
+    print_credits_box()
 
     print_credits_box()
     print(f"\n{BOLD_RED}=================================================={RESET}")

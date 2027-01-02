@@ -1029,10 +1029,23 @@ def build_master_json():
                 elif "interactive_button" in low_sw:
                     num = raw_sw.split("_")[-1]
                     sw_en, sw_de = f"Alarm Switch #{num}", f"Alarmschalter #{num}"
+                    sw_tip_de, sw_tip_en = "", ""
+                elif "radio" in low_sw:
+                    num = re.search(r"(\d+)", raw_sw)
+                    tag = f" #{num.group(1)}" if num else ""
+                    sw_en, sw_de = f"Radio / Speaker Switch{tag}", f"Radio- / Lautsprecher-Schalter{tag}"
+                    sw_tip_de = "Interaktiver Radio-Schalter (schaltet Musik oder Durchsagen vor Ort ein/aus)."
+                    sw_tip_en = "Interactive radio switch (toggles local music or loudspeaker audio on/off)."
+                elif "designstuff" in low_sw:
+                    num = re.search(r"(\d+)", raw_sw)
+                    tag = f" #{int(num.group(1))}" if num else ""
+                    sw_en, sw_de = f"Interactive Prop Switch{tag}", f"Interaktiver Umgebungs-Schalter{tag}"
+                    sw_tip_de = "Interaktiver Knopf / Schalter in der Umgebung (Licht, Sound oder Deko-Effekt)."
+                    sw_tip_en = "Interactive environment button / switch (light, sound, or decorative effect)."
                 else:
                     sw_en = raw_sw.replace("switch_", "").replace("_", " ").strip()
                     sw_de = sw_en
-                sw_tip_de, sw_tip_en = "", ""
+                    sw_tip_de, sw_tip_en = "", ""
             clean_switches.append({
                 "id": sid,
                 "name_en": sw_en,

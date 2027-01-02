@@ -1270,11 +1270,40 @@ if __name__ == "__main__":
     if load_sync_config().get("lanCompanionEnabled"):
         set_lan_companion_enabled(True)
     print(f"[Server] TarkovNav running on http://127.0.0.1:{PORT}")
+    def _maybe_daily_auto_sync():
+        time.sleep(15.0)
+        if _UPDATE_JOB.get("running") or not os.path.exists(DATA_FILE):
+            return
+        stamp_file = os.path.join(BASE_DIR, "Tarkov_Map_Daten", ".last_daily_sync")
+        try:
+            if os.path.exists(stamp_file):
+                last_ts = float(open(stamp_file, "r", encoding="utf-8").read().strip() or 0)
+                if (time.time() - last_ts) < 86400:
+                    return
+        except Exception:
+            pass
+        ui_lang = "en"
+        try:
+            if os.path.exists(STATE_FILE):
+                st = json.load(open(STATE_FILE, "r", encoding="utf-8"))
+                if st.get("lang") in ("de", "en"):
+                    ui_lang = st["lang"]
+        except Exception:
+            pass
+        try:
+            with open(stamp_file, "w", encoding="utf-8") as sf:
+                sf.write(str(time.time()))
+        except Exception:
+            pass
+        write_live_log(f"Starting automatic 24h background data sync (lang={ui_lang})...")
+        start_background_update(mode="1", sat_choice="2", lang=ui_lang, force=False)
+
     def _warm_start():
         init_gps_calibration()
         logs, is_c = detect_eft_logs_dir()
         write_live_log(f"Server started in: {BASE_DIR} on port {PORT} (GPS maps calibrated: {len(_GPS_CALIBRATION)})")
         write_live_log(f"Tarkov Logs folder: {logs if logs else 'Not found yet'}")
         scan_eft_logs(logs, is_c, write_debug=True)
+        threading.Thread(target=_maybe_daily_auto_sync, daemon=True).start()
     threading.Thread(target=_warm_start, daemon=True).start()
     server.serve_forever()

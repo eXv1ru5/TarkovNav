@@ -4117,6 +4117,26 @@ async function pollTarkovLiveSync(forceApply = false) {
   } catch (e) {}
 }
 
+let _lastBgJobId = 0;
+async function checkBgAutoSyncDone() {
+  try {
+    if (document.getElementById("tnUpdatePickerModal")) return;
+    const r = await fetch("/api/update/status", { cache: "no-store" });
+    if (!r.ok) return;
+    const st = await r.json();
+    if (st.done && !st.running && st.jobId && st.jobId !== _lastBgJobId) {
+      _lastBgJobId = st.jobId;
+      if (!document.getElementById("tnUpdatePickerModal")) {
+        _cachedAvailZooms = null;
+        state.maps = await (await fetch(getMasterDataUrl())).json();
+        populateMapSelect();
+        await loadMap(state.currentMapKey, true);
+        showDarkToast(state.lang === "de" ? "🔄 Karten & Quests im Hintergrund aktualisiert!" : "🔄 Maps & Quests updated in background!", true);
+      }
+    }
+  } catch (e) {}
+}
+
 setTimeout(async () => {
   ensureLiveSyncSettingsUI();
   _initialBackupLoadDone = true;
@@ -4124,3 +4144,4 @@ setTimeout(async () => {
 }, 1200);
 setInterval(() => pollTarkovLiveSync(false), 700);
 setInterval(updateRaidStatusPill, 1000);
+setInterval(checkBgAutoSyncDone, 5000);
